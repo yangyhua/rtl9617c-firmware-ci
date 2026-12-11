@@ -21,7 +21,7 @@
 | Tianyi TYFZA1 | 2.5G ASIC | 公共 + WiFi + FXS |
 | Tianyi TYFZA1 | 4GE ASIC | 公共 + WiFi + FXS |
 
-公共包集：`omcproxy`、`rtl9617c-pon-control`、`rtl9617c-pe-offload`；WiFi：`kmod-rtw89-8852ce` / `kmod-rtw89-8192xbe` / `kmod-rtl9617c-wfo`；语音：`kmod-rtl9617c-fxs` 等默认启用 LuCI。
+公共包集：`omcproxy`、`rtl9617c-pon-control`、`rtl9617c-pe-offload`；网络增强：`usque`（Cloudflare WARP，LuCI）、`smartdns`、`mosdns`、`AdGuard Home`、`PassWall`、`WireGuard`（含 LuCI 管理界面）；WiFi：`kmod-rtw89-8852ce` / `kmod-rtw89-8192xbe` / `kmod-rtl9617c-wfo`；语音：`kmod-rtl9617c-fxs` 等默认启用 LuCI。
 
 ## 固件下载
 

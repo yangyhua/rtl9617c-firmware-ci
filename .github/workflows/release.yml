@@ -124,6 +124,18 @@ jobs:
           CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_${{ matrix.profile }}=y
           CONFIG_TARGET_ROOTFS_INITRAMFS=y
           CONFIG_PACKAGE_luci=y
+          # 代理/网络增强（kenzok8 feeds）
+          CONFIG_PACKAGE_luci-app-usque=y
+          CONFIG_PACKAGE_smartdns=y
+          CONFIG_PACKAGE_luci-app-smartdns=y
+          CONFIG_PACKAGE_mosdns=y
+          CONFIG_PACKAGE_luci-app-mosdns=y
+          CONFIG_PACKAGE_luci-app-adguardhome=y
+          CONFIG_PACKAGE_adguardhome=y
+          CONFIG_PACKAGE_luci-app-passwall=y
+          CONFIG_PACKAGE_kmod-wireguard=y
+          CONFIG_PACKAGE_wireguard-tools=y
+          CONFIG_PACKAGE_luci-proto-wireguard=y
           CONFIG_CCACHE=y
           EOF
           make defconfig
