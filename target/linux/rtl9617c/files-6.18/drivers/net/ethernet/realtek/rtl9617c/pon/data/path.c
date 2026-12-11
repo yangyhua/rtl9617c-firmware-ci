@@ -124,19 +124,27 @@ static int path_program(struct rtl9617c_pon *pon, const struct rtl_itu_paths *pa
 
 		index = path->index;
 		if (upstream && !(active & BIT(path->tcont))) {
+			/* OLTs may assign Alloc-IDs via PLOAM only, leaving the OMCI
+			 * T-CONT attribute at 0xffff. Activate such slots with the
+			 * ONU default Alloc-ID (the ONU-ID) so upstream flows are
+			 * granted by the OLT. */
+			u16 alloc_id = path->alloc_id == 0xffff ?
+				(gpon ? (u16)pon->gpon_omcc_onu_id : pon->xgpon_omcc_id) :
+				path->alloc_id;
+			if (!alloc_id) return -EINVAL;
 			if (gpon) {
-				pon->itu_alloc_ids[path->tcont] = path->alloc_id;
+				pon->itu_alloc_ids[path->tcont] = alloc_id;
 				pon->itu_alloc_valid |= BIT(path->tcont);
-				ret = rtl_gpon_tcont_set(&io, path->alloc_id, path->tcont, true, true, true);
+				ret = rtl_gpon_tcont_set(&io, alloc_id, path->tcont, true, true, true);
 			} else {
-				ret = rtl_xgpon_tcont_set(&io, path->tcont, path->alloc_id, true, true);
+				ret = rtl_xgpon_tcont_set(&io, path->tcont, alloc_id, true, true);
 			}
 			if (ret) return ret;
 			ret = rtl_itu_puc_schedule(&io, path->tcont, 255, paths->weights[path->tcont]);
 			if (ret) return ret;
 			queues[path->tcont / 4] |= 255U << ((path->tcont % 4) * 8);
 			active |= BIT(path->tcont);
-			alloc[path->tcont] = path->alloc_id | BIT(24);
+			alloc[path->tcont] = alloc_id | BIT(24);
 		}
 		if (gpon) {
 			/* GTC keeps PLOAM's AES decision in the hardware table. */
@@ -212,7 +220,8 @@ ssize_t rtl_pon_itu_paths_write(struct rtl9617c_pon *pon, const char *buf, size_
 		if ((path->vlan < RTL_ITU_VLAN_TAGGED && path->vlan > 4094) || path->multicast > 1 ||
 		    path->encrypted > 1 || path->queue > 7 || !(path->pbits | path->downstream_pbits) ||
 		    (!path->multicast && ((path->pbits && !path->tcont) || path->tcont > 31 ||
-		    (path->tcont ? path->alloc_id > 16383 : path->alloc_id != 65535)))) {
+		    (path->tcont ? path->alloc_id != 0xffff && path->alloc_id > 16383 :
+		                  path->alloc_id != 65535)))) {
 			ret = -EINVAL; goto free;
 		}
 		path->index = 8 + unique;
@@ -285,7 +294,8 @@ ssize_t rtl_pon_itu_paths_write(struct rtl9617c_pon *pon, const char *buf, size_
 	if (entries && !netif_carrier_ok(pon->omci_device)) { ret = -EAGAIN; goto unlock; }
 	for (i = 0; i < entries; i++)
 		if (pon->mode == RTL_PON_GPON && (state->paths.path[i].gem_id > 4095 ||
-		    (state->paths.path[i].tcont && state->paths.path[i].alloc_id > 4095))) {
+		    (state->paths.path[i].tcont && state->paths.path[i].alloc_id != 0xffff &&
+		     state->paths.path[i].alloc_id > 4095))) {
 			ret = -EINVAL; goto unlock;
 		}
 	old = rcu_dereference_protected(pon->itu_paths, lockdep_is_held(&pon->lock));

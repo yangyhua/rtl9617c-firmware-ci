@@ -29,10 +29,11 @@ env:
 jobs:
   build:
     name: Build ${{ matrix.display }}
-    # 仅 master 分支、v* tag 与手动触发执行（其他分支推送跳过）
+    # master / dev 分支、v* tag 与手动触发执行（其他分支推送跳过）
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.ref == 'refs/heads/master' ||
+      github.ref == 'refs/heads/dev' ||
       startsWith(github.ref, 'refs/tags/v')
     # 固定 24.04：wfo/pe-offload 固件构建需要 clang-18/lld-18（Makefile 优先选用带版本号工具），
     # ubuntu-latest 只有 clang 20+，其 lld orphan-section 处理会导致 PE code overlaps mailbox 链接失败
@@ -176,8 +177,8 @@ jobs:
           # 固件本体
           cp -v ${TGT}/*sysupgrade.itb "$OUT/" 2>/dev/null || true
           cp -v ${TGT}/*recovery.itb "$OUT/" 2>/dev/null || true
-          # 固件文件名插入日期编号（261209 式 YYMMDD）
-          STAMP=$(date -u +%y%m%d)
+          # 固件文件名插入日期编号（261209 式 YYMMDD）；dev 分支追加 -dev 后缀
+          STAMP=$(date -u +%y%m%d)$( [ "$GITHUB_REF_NAME" = dev ] && echo -dev )
           for f in "$OUT"/*.itb; do
             [ -e "$f" ] || continue
             base=$(basename "$f")
@@ -216,7 +217,11 @@ jobs:
     steps:
       - name: Compute date stamp
         id: stamp
-        run: echo "stamp=$(date -u +%y%m%d)" >> "$GITHUB_OUTPUT"
+        run: |
+          stamp="$(date -u +%y%m%d)"
+          # dev 分支构建用独立 tag（261212-dev），不与正式日期 Release 冲突
+          [ "$GITHUB_REF_NAME" = dev ] && stamp="${stamp}-dev"
+          echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -234,10 +239,10 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          # v* tag → tag 名即版本号；其余（master 推送/每日同步/手动 dispatch）
+          # v* tag → tag 名即版本号；dev 分支 → 日期-dev；其余（master 推送/每日同步/手动 dispatch）
           # → 日期版本号（261209 式 YYMMDD），同天构建覆盖更新同一 Release
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('{0}', steps.stamp.outputs.stamp) }}
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('Release {0}', steps.stamp.outputs.stamp) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || (endsWith(steps.stamp.outputs.stamp, '-dev') && format('Dev Build {0}', steps.stamp.outputs.stamp) || format('Release {0}', steps.stamp.outputs.stamp)) }}
           body: |
             ## 固件下载
             版本号即构建日期（YYMMDD）。固件文件名格式：
