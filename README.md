@@ -47,7 +47,7 @@
 | 工作流 | 触发 | 作用 |
 |---|---|---|
 | `Build Firmware Release` | master 推送 / `v*` tag / 手动 | 8 设备矩阵编译并发布正式 Release（日期版本号；`v*` tag 用 tag 名） |
-| `Sync Upstream` | 每天北京时间 04:00 / 手动 | merge 上游 crysister master，冲突时中止并报错；同步后自动触发构建发布 |
+| `Sync Upstream` | 每天北京时间 04:00 / 手动 | merge 上游 crysister master；工作流与自定义 feed（kenzok8 系）冲突自动按本仓库版本保留，其余冲突中止并报错；同步后自动触发构建发布 |
 
 构建环境要点（`.github/workflows/release.yml`）：
 

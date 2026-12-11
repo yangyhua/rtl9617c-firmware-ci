@@ -3,6 +3,11 @@ name: Sync Upstream
 # 每天自动同步上游 crysister/rtl9617c-immortalwrt master 到本仓库。
 # 合并推送 master 后会自动触发 Build Firmware Release 工作流：
 # 完整编译并发布以日期（YYMMDD）为版本号的正式 Release。
+#
+# 本仓库自定义内容（上游没有或需覆盖）在合并冲突时自动处理：
+#   - .github/workflows/*  → 一律保留本仓库版本（含自定义包配置）
+#   - feeds.conf.default   → 采用上游版本后重新追加自定义 feed（kenzok8 系）
+# 其余文件冲突 → 放弃合并并报错，等待手动处理。
 on:
   schedule:
     - cron: '0 20 * * *'  # UTC 20:00 = 北京时间每天早上 04:00
@@ -48,25 +53,58 @@ jobs:
             git log --oneline master..upstream/master | head -20
           fi
 
-      - name: Merge upstream
+      - name: Merge upstream (auto-resolve custom-file conflicts)
         id: merge
         if: steps.check.outputs.changed == 'true'
         run: |
           if git merge --no-edit upstream/master; then
-            echo "merged=true" >> "$GITHUB_OUTPUT"
-          else
-            # 冲突时放弃合并，保持本地状态干净
-            git merge --abort
-            echo "merged=false" >> "$GITHUB_OUTPUT"
+            echo "merged=clean" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          CONFLICTS=$(git diff --name-only --diff-filter=U)
+          echo "conflicted files:"
+          echo "$CONFLICTS"
+          AUTO_RESOLVE=1
+          for f in $CONFLICTS; do
+            case "$f" in
+              # 本仓库专属文件：保留自己的版本
+              .github/workflows/*)
+                git checkout --ours -- "$f" 2>/dev/null || true ;;
+              # feeds 配置：以上游为基础，随后重新追加自定义 feed
+              feeds.conf.default)
+                git checkout --theirs -- "$f" 2>/dev/null || true ;;
+              # 其他文件冲突无法自动裁决
+              *)
+                AUTO_RESOLVE=0 ;;
+            esac
+          done
+          if [ "$AUTO_RESOLVE" != "1" ]; then
+            git merge --abort
+            echo "merged=conflict" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # 幂等地把自定义 feed 追加回去（上游版本为准 + 本仓库追加行）
+          if ! grep -q 'kenzok8/openwrt-packages' feeds.conf.default; then
+            cat >> feeds.conf.default <<'CUSTOMFEEDS'
+          # kenzok8 feeds: passwall/adguardhome/mosdns/smartdns LuCI apps + 依赖核心
+          src-git kenzok8 https://github.com/kenzok8/openwrt-packages.git^0a5f82f01627b5a2a484c8be21a8b0908bd3b027
+          src-git small https://github.com/kenzok8/small.git^b6827c3bbe37361b9026680fb7ee113f828edd38
+          src-git usque https://github.com/kenzok8/openwrt-usque.git^d73b9717552a8d7d83286557c667fd6e77145d64
+          CUSTOMFEEDS
+          fi
+          git add -A
+          git commit --no-edit
+          echo "merged=auto" >> "$GITHUB_OUTPUT"
 
       - name: Push synced master
-        if: steps.merge.outputs.merged == 'true'
-        run: git push origin master
+        if: steps.merge.outputs.merged == 'clean' || steps.merge.outputs.merged == 'auto'
+        run: |
+          git push origin master
+          echo "synced: ${{ steps.merge.outputs.merged }}"
 
       - name: Report merge conflicts
-        if: steps.merge.outputs.merged == 'false'
+        if: steps.merge.outputs.merged == 'conflict'
         run: |
-          echo "::error::上游存在冲突，自动合并失败。请手动处理："
+          echo "::error::上游存在非自定义文件冲突，自动合并失败。请手动处理："
           echo "::error::git remote add upstream https://github.com/crysister/rtl9617c-immortalwrt.git && git fetch upstream master && git merge upstream/master"
           exit 1
