@@ -4,9 +4,10 @@
 
 本仓库 fork 自 [crysister/rtl9617c-immortalwrt](https://github.com/crysister/rtl9617c-immortalwrt)（基于 ImmortalWrt / Linux 6.18 的 RTL9617C target），在此基础上提供：
 
-- **每日自动同步上游**：每天定时 merge 上游 crysister master，保持代码最新
-- **每日自动构建发布**：上游有更新即自动编译，构建成功直接发布正式 Release
-- **按型号发布固件**：Release 中每个设备型号独立出包，文件名带日期编号
+- **每日自动同步上游**：每天北京时间 04:00 自动 merge 上游 crysister master，保持代码最新
+- **每日自动构建发布**：上游有更新即自动编译，构建成功直接发布以日期为版本号的正式 Release
+- **集成网络增强包**：usque / PassWall / smartdns / mosdns / AdGuard Home / WireGuard 全部内置并带 LuCI 管理界面
+- **按型号发布固件**：8 个设备型号矩阵并行编译，Release 中独立出包，文件名带日期编号
 
 ## 支持设备
 
@@ -21,7 +22,24 @@
 | Tianyi TYFZA1 | 2.5G ASIC | 公共 + WiFi + FXS |
 | Tianyi TYFZA1 | 4GE ASIC | 公共 + WiFi + FXS |
 
-公共包集：`omcproxy`、`rtl9617c-pon-control`、`rtl9617c-pe-offload`；网络增强：`usque`（Cloudflare WARP，LuCI）、`smartdns`、`mosdns`、`AdGuard Home`、`PassWall`、`WireGuard`（含 LuCI 管理界面）；WiFi：`kmod-rtw89-8852ce` / `kmod-rtw89-8192xbe` / `kmod-rtl9617c-wfo`；语音：`kmod-rtl9617c-fxs` 等默认启用 LuCI。
+- **公共包集**（所有设备）：`omcproxy`、`rtl9617c-pon-control`、`rtl9617c-pe-offload`
+- **WiFi**（PT1570-H10-CU / PT1570-R10 / TYFZA1 全系）：`kmod-rtw89-8852ce` / `kmod-rtw89-8192xbe` / `kmod-rtl9617c-wfo`
+- **FXS 语音**：`kmod-rtl9617c-fxs`
+- 默认启用 LuCI 管理界面
+
+## 内置网络增强
+
+以下包在所有设备固件中默认启用，均带 LuCI 管理界面，来源为本仓库追加的
+[kenzok8](https://github.com/kenzok8) 系 feed（版本固定到具体 commit，保证可复现构建）：
+
+| 包 | 说明 |
+|---|---|
+| **Usque** (`luci-app-usque`) | 通过 MASQUE 协议连接 Cloudflare WARP，换出口 IP；LuCI 内注册账号、TUN/SOCKS5 模式切换 |
+| **PassWall** (`luci-app-passwall`) | 代理工具箱，核心依赖（sing-box、xray 等）由 `kenzok8/small` feed 提供 |
+| **smartdns** (`luci-app-smartdns`) | 多上游 DNS 并发解析、测速优选，加速域名解析 |
+| **mosdns** (`luci-app-mosdns`) | 可编程 DNS 分流/去广告插件化引擎 |
+| **AdGuard Home** (`luci-app-adguardhome`) | 全网去广告 + DNS 管理，LuCI 集成管理页 |
+| **WireGuard** (`kmod-wireguard` + `wireguard-tools` + `luci-proto-wireguard`) | 内核态 WireGuard VPN，LuCI 直接配置接口 |
 
 ## 固件下载
 
@@ -53,7 +71,7 @@
 
 - runner 固定 `ubuntu-24.04`，安装 `clang-18 / lld-18 / llvm-18`
   （wfo / pe-offload 固件的 Makefile 优先选用带版本号工具，避免新版 lld 布局差异导致链接失败）
-- rustup + `aarch64-unknown-linux-musl` target（pon-omcid、openwrt-fttr）
+- rustup + `aarch64-unknown-linux-musl` target（pon-omcid、openwrt-fttr、usque）
 - ccache 缓存加速重复构建；编译失败自动上传 `buildlogs-*` artifact 供排查
 
 ## 本地构建
