@@ -121,6 +121,8 @@ jobs:
           # 去掉 packages feed mosdns 的 init 脚本安装行，保留 luci-app-mosdns 自带的版本。
           sed -i '/mosdns-init-openwrt/d' feeds/packages/net/mosdns/Makefile
           grep -c "mosdns-init-openwrt" feeds/packages/net/mosdns/Makefile || true
+          # pon-control 数据面补丁：PLOAM 分配 Alloc-ID 兼容 + 孤儿 T-CONT 上行路径合成 + MIB 调试导出
+          ( cd feeds/rtl9617c/rtl9617c-pon-control && git apply "$GITHUB_WORKSPACE/.github/patches/pon-control-data-plane.patch" )
 
       - name: Generate per-device config
         run: |

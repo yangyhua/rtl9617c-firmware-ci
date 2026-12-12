@@ -3,8 +3,9 @@ src-git luci https://github.com/immortalwrt/luci.git^6839c87b4da0e8274ab6c0948e6
 src-git routing https://github.com/openwrt/routing.git^ea8633da9c461a9bdc62a0323439d31180762e03
 src-git telephony https://github.com/openwrt/telephony.git^06feffc2c154993f555b43756ef7db6dd7e58225
 src-git video https://github.com/openwrt/video.git^cad79c97f6aa54949a9a5846a8fb69924bc034e8
-# dev branch: track the yangyhua fork with PLOAM Alloc-ID fallback + OMCI debug dump.
-src-git rtl9617c https://github.com/yangyhua/rtl9617c-packages.git;dev
+# 与上游一致：跟踪 crysister rtl9617c-packages main；pon-control 数据面修复
+# 以 .github/patches/pon-control-data-plane.patch 在构建时应用。
+src-git rtl9617c https://github.com/crysister/rtl9617c-packages.git;main
 # kenzok8 feeds: passwall/adguardhome/mosdns/smartdns LuCI apps + 依赖核心
 src-git kenzok8 https://github.com/kenzok8/openwrt-packages.git^0a5f82f01627b5a2a484c8be21a8b0908bd3b027
 src-git small https://github.com/kenzok8/small.git^b6827c3bbe37361b9026680fb7ee113f828edd38

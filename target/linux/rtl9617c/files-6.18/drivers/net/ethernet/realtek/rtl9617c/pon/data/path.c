@@ -126,10 +126,11 @@ static int path_program(struct rtl9617c_pon *pon, const struct rtl_itu_paths *pa
 		if (upstream && !(active & BIT(path->tcont))) {
 			/* OLTs may assign Alloc-IDs via PLOAM only, leaving the OMCI
 			 * T-CONT attribute at 0xffff. Activate such slots with the
-			 * ONU default Alloc-ID (the ONU-ID) so upstream flows are
-			 * granted by the OLT. */
+			 * ONU default Alloc-ID (GPON: the ONU-ID; XG-PON per G.987.3:
+			 * 1024 + ONU-ID) so upstream flows are granted by the OLT. */
 			u16 alloc_id = path->alloc_id == 0xffff ?
-				(gpon ? (u16)pon->gpon_omcc_onu_id : pon->xgpon_omcc_id) :
+				(gpon ? (u16)pon->gpon_omcc_onu_id :
+					pon->xgpon_omcc_id + 0x400) :
 				path->alloc_id;
 			if (!alloc_id) return -EINVAL;
 			if (gpon) {
