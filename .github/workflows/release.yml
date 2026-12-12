@@ -130,6 +130,9 @@ jobs:
           CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_${{ matrix.profile }}=y
           CONFIG_TARGET_ROOTFS_INITRAMFS=y
           CONFIG_PACKAGE_luci=y
+          # 与原固件上游一致：argon 主题 + RTL9617C PON 管理界面
+          CONFIG_PACKAGE_luci-theme-argon=y
+          CONFIG_PACKAGE_luci-app-rtl9617c-pon=y
           # 代理/网络增强（kenzok8 feeds）
           CONFIG_PACKAGE_luci-app-usque=y
           CONFIG_PACKAGE_smartdns=y
