@@ -6,10 +6,8 @@ src-git video https://github.com/openwrt/video.git^cad79c97f6aa54949a9a5846a8fb6
 # 与上游一致：跟踪 crysister rtl9617c-packages main；pon-control 数据面修复
 # 以 .github/patches/pon-control-data-plane.patch 在构建时应用。
 src-git rtl9617c https://github.com/crysister/rtl9617c-packages.git;main
-# kenzok8 feeds: passwall/adguardhome/mosdns/smartdns LuCI apps + 依赖核心
-src-git kenzok8 https://github.com/kenzok8/openwrt-packages.git^0a5f82f01627b5a2a484c8be21a8b0908bd3b027
-src-git small https://github.com/kenzok8/small.git^b6827c3bbe37361b9026680fb7ee113f828edd38
-src-git usque https://github.com/kenzok8/openwrt-usque.git^d73b9717552a8d7d83286557c667fd6e77145d64
+# Vantage 主题官方源（上游 feeds 无主题包；仓库为 monorepo，含 luci-theme-vantage 子包）
+src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;main
 #src-git targets https://github.com/openwrt/targets.git
 #src-git oldpackages http://git.openwrt.org/packages.git
 #src-link custom /usr/src/openwrt/custom-feed
