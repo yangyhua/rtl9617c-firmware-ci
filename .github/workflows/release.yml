@@ -28,7 +28,7 @@ env:
 
 jobs:
   build:
-    name: Build ${{ matrix.display }}
+    name: Build all devices
     # dev 分支不自动构建：仅手动触发（Actions 页 Run workflow）或 v* tag 执行；
     # push 到 dev 只同步代码，不触发编译发布
     if: >-
@@ -38,27 +38,8 @@ jobs:
     # ubuntu-latest 只有 clang 20+，其 lld orphan-section 处理会导致 PE code overlaps mailbox 链接失败
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - profile: youhua_pt1500_h10_2p5g
-            display: youhua-pt1500-h10
-          - profile: youhua_pt1500_h01_2p5g
-            display: youhua-pt1500-h01
-          - profile: youhua_pt1570_h10_cu_2p5g
-            display: youhua-pt1570-h10-cu
-          - profile: tianyi_tyfza1_2p5g
-            display: tianyi-tyfza1-2.5g
-          - profile: tianyi_tyfza1_4ge
-            display: tianyi-tyfza1-4ge
-          - profile: tianyi_tyfza1_2p5g_asic
-            display: tianyi-tyfza1-2.5g-asic
-          - profile: tianyi_tyfza1_4ge_asic
-            display: tianyi-tyfza1-4ge-asic
-          - profile: youhua_pt1570_r10_4ge
-            display: youhua-pt1570-r10
-
+    # 加速：所有设备共用同一 target/subtarget，单 job 一次编译产出全部 8 个设备的镜像，
+    # 避免 matrix 并行时把相同的工具链与软件包重复编译 8 遍
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -106,10 +87,19 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-rtl9617c-${{ matrix.profile }}-${{ github.sha }}
+          key: ccache-rtl9617c-${{ github.sha }}
           restore-keys: |
-            ccache-rtl9617c-${{ matrix.profile }}-
             ccache-rtl9617c-
+
+      - name: Cache toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            staging_dir/toolchain-*
+            build_dir/toolchain-*
+          key: toolchain-rtl9617c-${{ github.sha }}
+          restore-keys: |
+            toolchain-rtl9617c-
 
       - name: Update and install feeds
         run: |
@@ -134,7 +124,15 @@ jobs:
           cat > .config <<EOF
           CONFIG_TARGET_${BOARD}=y
           CONFIG_TARGET_${BOARD}_${SUBTARGET}=y
-          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_${{ matrix.profile }}=y
+          # 全部 8 个设备 profile（单次 make 同时产出）
+          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1500_h10_2p5g=y
+          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1500_h01_2p5g=y
+          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1570_h10_cu_2p5g=y
+          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_2p5g=y
+          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_4ge=y
+          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_2p5g_asic=y
+          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_4ge_asic=y
+          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1570_r10_4ge=y
           CONFIG_TARGET_ROOTFS_INITRAMFS=y
           CONFIG_PACKAGE_luci=y
           # Vantage 主题（anothaDev 官方源）+ RTL9617C PON 管理界面 + tcpdump
@@ -182,7 +180,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: buildlogs-${{ matrix.display }}
+          name: buildlogs
           path: |
             build.log
             logs/
@@ -207,7 +205,7 @@ jobs:
           # 校验与元数据
           cp -v ${TGT}/sha256sums "$OUT/" 2>/dev/null || true
           cp -v ${TGT}/profiles.json "$OUT/" 2>/dev/null || true
-          cp -v .config "$OUT/config-${{ matrix.display }}.config" || true
+          cp -v .config "$OUT/config-all-devices.config"
           # 构建日志（失败时用于排查）
           shopt -s globstar nullglob
           for f in logs/**/*; do
@@ -218,7 +216,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: firmware-${{ matrix.display }}
+          name: firmware-all
           path: artifact/
           retention-days: 7
           if-no-files-found: error
