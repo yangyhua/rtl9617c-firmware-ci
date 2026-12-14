@@ -8,6 +8,11 @@ src-git video https://github.com/openwrt/video.git^cad79c97f6aa54949a9a5846a8fb6
 src-git rtl9617c https://github.com/crysister/rtl9617c-packages.git;main
 # Vantage 主题官方源（上游 feeds 无主题包；仓库为 monorepo，含 luci-theme-vantage 子包）
 src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;main
+# 追加 feed（排在上游之后：同名包以上游为准；仅补上游没有的包）
+# small: luci-app-mosdns、v2ray-geoip/geosite 等上游缺口
+src-git small https://github.com/kenzok8/small.git^b6827c3bbe37361b9026680fb7ee113f828edd38
+# usque: usque 客户端 + LuCI 界面
+src-git usque https://github.com/kenzok8/openwrt-usque.git^d73b9717552a8d7d83286557c667fd6e77145d64
 #src-git targets https://github.com/openwrt/targets.git
 #src-git oldpackages http://git.openwrt.org/packages.git
 #src-link custom /usr/src/openwrt/custom-feed
