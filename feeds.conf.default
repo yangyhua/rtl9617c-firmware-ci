@@ -3,16 +3,18 @@ src-git luci https://github.com/immortalwrt/luci.git^6839c87b4da0e8274ab6c0948e6
 src-git routing https://github.com/openwrt/routing.git^ea8633da9c461a9bdc62a0323439d31180762e03
 src-git telephony https://github.com/openwrt/telephony.git^06feffc2c154993f555b43756ef7db6dd7e58225
 src-git video https://github.com/openwrt/video.git^cad79c97f6aa54949a9a5846a8fb69924bc034e8
-# 与上游一致：跟踪 crysister rtl9617c-packages main；pon-control 数据面修复
-# 以 .github/patches/pon-control-data-plane.patch 在构建时应用。
+# Track rtl9617c-packages and rtl9617c-toys main during development; replace ';main' with '^<40-char-sha>' when tagging a release.
 src-git rtl9617c https://github.com/crysister/rtl9617c-packages.git;main
-# Vantage 主题官方源（上游 feeds 无主题包；仓库为 monorepo，含 luci-theme-vantage 子包）
-src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;main
-# 追加 feed（排在上游之后：同名包以上游为准；仅补上游没有的包）
-# small: luci-app-mosdns、v2ray-geoip/geosite 等上游缺口
-src-git small https://github.com/kenzok8/small.git^b6827c3bbe37361b9026680fb7ee113f828edd38
-# usque: usque 客户端 + LuCI 界面
-src-git usque https://github.com/kenzok8/openwrt-usque.git^d73b9717552a8d7d83286557c667fd6e77145d64
+src-git rtl9617c_toys https://github.com/crysister/rtl9617c-toys.git;main
 #src-git targets https://github.com/openwrt/targets.git
 #src-git oldpackages http://git.openwrt.org/packages.git
 #src-link custom /usr/src/openwrt/custom-feed
+# Vantage 主题官方源（上游 feeds 无主题包；仓库为 monorepo，含 luci-theme-vantage 子包）
+src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;main
+# mosDNS v5 全家桶（参考 ZqinKing/wrt_release）：mosdns 核心 + LuCI 界面 + geo2txt
+# 官方 packages feed 的同名 mosdns 在 CI 中删除，由本 feed 独占
+src-git mosdns https://github.com/sbwml/luci-app-mosdns.git^a8a6caffe04167dbb17407a63463eb4ce7243873
+# v2ray geodata（sbwml 版，v2ray-geoip/geosite 数据源；官方版按 sbwml README 移除）
+src-git geodata https://github.com/sbwml/v2ray-geodata.git^2e3845caae172326f02b3406048c7a3613f3dee5
+# usque: usque 客户端 + LuCI 界面
+src-git usque https://github.com/kenzok8/openwrt-usque.git^d73b9717552a8d7d83286557c667fd6e77145d64

@@ -1,7 +1,7 @@
 name: Build Firmware Release
 
 on:
-  # 所有 push（master 分支 / v* tag），job 内按 ref 分流
+  # 所有 push（main 分支 / v* tag），job 内按 ref 分流
   push:
   # 手动触发：可在 Actions 页面选择是否发布 Release
   workflow_dispatch:
@@ -29,11 +29,10 @@ env:
 jobs:
   build:
     name: Build ${{ matrix.display }}
-    # master / dev 分支、v* tag 与手动触发执行（其他分支推送跳过）
+    # 仅 main 分支、v* tag 与手动触发执行（其他分支推送跳过）
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      github.ref == 'refs/heads/master' ||
-      github.ref == 'refs/heads/dev' ||
+      github.ref == 'refs/heads/main' ||
       startsWith(github.ref, 'refs/tags/v')
     # 固定 24.04：wfo/pe-offload 固件构建需要 clang-18/lld-18（Makefile 优先选用带版本号工具），
     # ubuntu-latest 只有 clang 20+，其 lld orphan-section 处理会导致 PE code overlaps mailbox 链接失败
@@ -115,14 +114,20 @@ jobs:
       - name: Update and install feeds
         run: |
           ./scripts/feeds update -a
-          ./scripts/feeds install -a
-          # fix: packages feed 的 mosdns 与 small feed 的 luci-app-mosdns 都安装
-          # /etc/init.d/mosdns，APK 视为文件冲突硬错误导致 package/install 失败。
-          # 去掉 packages feed mosdns 的 init 脚本安装行，保留 luci-app-mosdns 自带的版本。
-          sed -i '/mosdns-init-openwrt/d' feeds/packages/net/mosdns/Makefile
-          grep -c "mosdns-init-openwrt" feeds/packages/net/mosdns/Makefile || true
+          # mosDNS 处理参考 ZqinKing/wrt_release：mosdns/luci-app-mosdns/geo2txt 整套
+          # 来自 sbwml/luci-app-mosdns v5 feed；删除官方 packages feed 的同名包，
+          # 避免 APK 同名文件冲突（硬错误）。
+          rm -rf feeds/packages/net/mosdns
+          # luci-app-mosdns 依赖 v2ray-geoip/geosite：删除官方 v2ray-geodata，换 sbwml 版（geodata feed）
+          rm -rf feeds/packages/net/v2ray-geodata
+          # mosdns v5.3.4 go.mod 要求 go>=1.24.9，官方 golang 可能偏旧：按 wrt_release 换 sbwml golang 27.x
+          rm -rf feeds/packages/lang/golang
+          git clone --depth 1 -b 27.x https://github.com/sbwml/packages_lang_golang feeds/packages/lang/golang
+          # 默认配置调整（与 wrt_release update_mosdns_deconfig 一致）：缓存 8000→300、端口 5335→5336
+          sed -i 's/8000/300/g; s/5335/5336/g' feeds/mosdns/luci-app-mosdns/root/etc/config/mosdns
           # pon-control 数据面补丁：PLOAM 分配 Alloc-ID 兼容 + 孤儿 T-CONT 上行路径合成 + MIB 调试导出
           ( cd feeds/rtl9617c/rtl9617c-pon-control && git apply "$GITHUB_WORKSPACE/.github/patches/pon-control-data-plane.patch" )
+          ./scripts/feeds install -a
 
       - name: Generate per-device config
         run: |
@@ -132,11 +137,24 @@ jobs:
           CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_${{ matrix.profile }}=y
           CONFIG_TARGET_ROOTFS_INITRAMFS=y
           CONFIG_PACKAGE_luci=y
-          # Vantage 主题（anothaDev 官方源）+ RTL9617C PON 管理界面 + tcpdump；DNS 加速用上游二进制（无 LuCI 界面）
+          # Vantage 主题（anothaDev 官方源）+ RTL9617C PON 管理界面 + tcpdump
           CONFIG_PACKAGE_luci-theme-vantage=y
           CONFIG_PACKAGE_luci-app-rtl9617c-pon=y
           CONFIG_PACKAGE_tcpdump=y
-          # 代理/网络增强（kenzok8 feeds）          CONFIG_PACKAGE_smartdns=y          CONFIG_PACKAGE_mosdns=y          CONFIG_PACKAGE_adguardhome=y          CONFIG_PACKAGE_kmod-wireguard=y
+          # DNS 加速三件套（smartdns/adguardhome：本体=上游 packages，界面=上游 luci；mosdns 全套=sbwml v5 feed）
+          CONFIG_PACKAGE_smartdns=y
+          CONFIG_PACKAGE_luci-app-smartdns=y
+          CONFIG_PACKAGE_mosdns=y
+          CONFIG_PACKAGE_luci-app-mosdns=y
+          CONFIG_PACKAGE_adguardhome=y
+          CONFIG_PACKAGE_luci-app-adguardhome=y
+          # PassWall（界面=上游 luci，依赖全部来自上游 packages，small feed 已移除）
+          CONFIG_PACKAGE_luci-app-passwall=y
+          # usque（本体+界面均为 usque feed）
+          CONFIG_PACKAGE_usque=y
+          CONFIG_PACKAGE_luci-app-usque=y
+          # WireGuard（内核 + base/packages 工具 + luci 协议页）
+          CONFIG_PACKAGE_kmod-wireguard=y
           CONFIG_PACKAGE_wireguard-tools=y
           CONFIG_PACKAGE_luci-proto-wireguard=y
           CONFIG_CCACHE=y
@@ -179,8 +197,8 @@ jobs:
           # 固件本体
           cp -v ${TGT}/*sysupgrade.itb "$OUT/" 2>/dev/null || true
           cp -v ${TGT}/*recovery.itb "$OUT/" 2>/dev/null || true
-          # 固件文件名插入日期编号（261209 式 YYMMDD）；dev 分支追加 -dev 后缀
-          STAMP=$(date -u +%y%m%d)$( [ "$GITHUB_REF_NAME" = dev ] && echo -dev )
+          # 固件文件名插入日期编号（261209 式 YYMMDD）
+          STAMP=$(date -u +%y%m%d)
           for f in "$OUT"/*.itb; do
             [ -e "$f" ] || continue
             base=$(basename "$f")
@@ -219,11 +237,7 @@ jobs:
     steps:
       - name: Compute date stamp
         id: stamp
-        run: |
-          stamp="$(date -u +%y%m%d)"
-          # dev 分支构建用独立 tag（261212-dev），不与正式日期 Release 冲突
-          [ "$GITHUB_REF_NAME" = dev ] && stamp="${stamp}-dev"
-          echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
+        run: echo "stamp=$(date -u +%y%m%d)" >> "$GITHUB_OUTPUT"
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -241,10 +255,10 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          # v* tag → tag 名即版本号；dev 分支 → 日期-dev；其余（master 推送/每日同步/手动 dispatch）
+          # v* tag → tag 名即版本号；其余（main 推送/每日同步/手动 dispatch）
           # → 日期版本号（261209 式 YYMMDD），同天构建覆盖更新同一 Release
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('{0}', steps.stamp.outputs.stamp) }}
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || (endsWith(steps.stamp.outputs.stamp, '-dev') && format('Dev Build {0}', steps.stamp.outputs.stamp) || format('Release {0}', steps.stamp.outputs.stamp)) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('Release {0}', steps.stamp.outputs.stamp) }}
           body: |
             ## 固件下载
             版本号即构建日期（YYMMDD）。固件文件名格式：
