@@ -1,12 +1,12 @@
 name: Sync Upstream
 
 # 每天自动同步上游 crysister/rtl9617c-immortalwrt master 到本仓库。
-# 合并推送 master 后会自动触发 Build Firmware Release 工作流：
+# 合并推送 dev 后会自动触发 Build Firmware Release 工作流：
 # 完整编译并发布以日期（YYMMDD）为版本号的正式 Release。
 #
 # 本仓库自定义内容（上游没有或需覆盖）在合并冲突时自动处理：
 #   - .github/workflows/*  → 一律保留本仓库版本（含自定义包配置）
-#   - feeds.conf.default   → 采用上游版本后重新追加自定义 feed（kenzok8 系）
+#   - feeds.conf.default   → 采用上游版本后重新追加自定义 feed（vantage/mosdns/geodata/usque）
 # 其余文件冲突 → 放弃合并并报错，等待手动处理。
 on:
   schedule:
@@ -44,13 +44,13 @@ jobs:
       - name: Check for new upstream commits
         id: check
         run: |
-          COUNT=$(git rev-list --count master..upstream/master)
+          COUNT=$(git rev-list --count dev..upstream/master)
           echo "upstream new commits: $COUNT"
           if [ "$COUNT" -eq 0 ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            git log --oneline master..upstream/master | head -20
+            git log --oneline dev..upstream/master | head -20
           fi
 
       - name: Merge upstream (auto-resolve custom-file conflicts)
@@ -83,12 +83,13 @@ jobs:
             echo "merged=conflict" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # 幂等地把自定义 feed 追加回去（上游版本为准 + 本仓库追加行）
-          if ! grep -q 'kenzok8/openwrt-packages' feeds.conf.default; then
+          # 幂等地把自定义 feed 追加回去（上游版本为准 + 本仓库追加行，与手动维护的 feeds.conf.default 对齐）
+          if ! grep -q 'src-git mosdns' feeds.conf.default; then
             cat >> feeds.conf.default <<'CUSTOMFEEDS'
-          # kenzok8 feeds: passwall/adguardhome/mosdns/smartdns LuCI apps + 依赖核心
-          src-git kenzok8 https://github.com/kenzok8/openwrt-packages.git^0a5f82f01627b5a2a484c8be21a8b0908bd3b027
-          src-git small https://github.com/kenzok8/small.git^b6827c3bbe37361b9026680fb7ee113f828edd38
+          # 追加 feed：Vantage 主题 / mosDNS v5 全家桶 / v2ray geodata / usque
+          src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;main
+          src-git mosdns https://github.com/sbwml/luci-app-mosdns.git^a8a6caffe04167dbb17407a63463eb4ce7243873
+          src-git geodata https://github.com/sbwml/v2ray-geodata.git^2e3845caae172326f02b3406048c7a3613f3dee5
           src-git usque https://github.com/kenzok8/openwrt-usque.git^d73b9717552a8d7d83286557c667fd6e77145d64
           CUSTOMFEEDS
           fi
@@ -96,10 +97,10 @@ jobs:
           git commit --no-edit
           echo "merged=auto" >> "$GITHUB_OUTPUT"
 
-      - name: Push synced master
+      - name: Push synced dev
         if: steps.merge.outputs.merged == 'clean' || steps.merge.outputs.merged == 'auto'
         run: |
-          git push origin master
+          git push origin dev
           echo "synced: ${{ steps.merge.outputs.merged }}"
 
       - name: Report merge conflicts
