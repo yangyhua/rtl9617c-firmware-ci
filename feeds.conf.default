@@ -11,10 +11,5 @@ src-git rtl9617c_toys https://github.com/crysister/rtl9617c-toys.git;main
 #src-link custom /usr/src/openwrt/custom-feed
 # Vantage 主题官方源（上游 feeds 无主题包；仓库为 monorepo，含 luci-theme-vantage 子包）
 src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;main
-# mosDNS v5 全家桶（参考 ZqinKing/wrt_release）：mosdns 核心 + LuCI 界面 + geo2txt
-# 官方 packages feed 的同名 mosdns 在 CI 中删除，由本 feed 独占
-src-git mosdns https://github.com/sbwml/luci-app-mosdns.git^a8a6caffe04167dbb17407a63463eb4ce7243873
-# v2ray geodata（sbwml 版，v2ray-geoip/geosite 数据源；官方版按 sbwml README 移除）
-src-git geodata https://github.com/sbwml/v2ray-geodata.git^2e3845caae172326f02b3406048c7a3613f3dee5
 # usque: usque 客户端 + LuCI 界面
 src-git usque https://github.com/kenzok8/openwrt-usque.git^d73b9717552a8d7d83286557c667fd6e77145d64

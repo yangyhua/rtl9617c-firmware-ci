@@ -6,7 +6,7 @@ name: Sync Upstream
 #
 # 本仓库自定义内容（上游没有或需覆盖）在合并冲突时自动处理：
 #   - .github/workflows/*  → 一律保留本仓库版本（含自定义包配置）
-#   - feeds.conf.default   → 采用上游版本后重新追加自定义 feed（vantage/mosdns/geodata/usque）
+#   - feeds.conf.default   → 采用上游版本后重新追加自定义 feed（vantage/usque）
 # 其余文件冲突 → 放弃合并并报错，等待手动处理。
 on:
   schedule:
@@ -84,12 +84,10 @@ jobs:
             exit 0
           fi
           # 幂等地把自定义 feed 追加回去（上游版本为准 + 本仓库追加行，与手动维护的 feeds.conf.default 对齐）
-          if ! grep -q 'src-git mosdns' feeds.conf.default; then
+          if ! grep -q 'src-git vantage' feeds.conf.default; then
             cat >> feeds.conf.default <<'CUSTOMFEEDS'
-          # 追加 feed：Vantage 主题 / mosDNS v5 全家桶 / v2ray geodata / usque
+          # 追加 feed：Vantage 主题 / usque（mosDNS 与 v2ray geodata 走 package/ 树克隆，见 release.yml）
           src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;main
-          src-git mosdns https://github.com/sbwml/luci-app-mosdns.git^a8a6caffe04167dbb17407a63463eb4ce7243873
-          src-git geodata https://github.com/sbwml/v2ray-geodata.git^2e3845caae172326f02b3406048c7a3613f3dee5
           src-git usque https://github.com/kenzok8/openwrt-usque.git^d73b9717552a8d7d83286557c667fd6e77145d64
           CUSTOMFEEDS
           fi
