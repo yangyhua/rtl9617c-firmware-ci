@@ -64,6 +64,16 @@ define Device/youhua_pt1570_h10_cu_2p5g
 endef
 TARGET_DEVICES += youhua_pt1570_h10_cu_2p5g
 
+define Device/youhua_pt1570_h10_ct_2p5g
+  DEVICE_VENDOR := Youhua
+  DEVICE_MODEL := PT1570-H10-CT
+  DEVICE_VARIANT := 2.5G
+  SUPPORTED_DEVICES := youhua,pt1570-h10-ct-2p5g
+  DEVICE_DTS := rtl9617c-pt1570-h10-ct
+  DEVICE_PACKAGES := $(RTL9617C_COMMON_PACKAGES) $(RTL9617C_WIFI_PACKAGES) $(RTL9617C_FXS_PACKAGES)
+endef
+TARGET_DEVICES += youhua_pt1570_h10_ct_2p5g
+
 define Device/tianyi_tyfza1_2p5g
   DEVICE_VENDOR := Tianyi
   DEVICE_MODEL := TYFZA1
@@ -103,6 +113,16 @@ define Device/tianyi_tyfza1_4ge_asic
   DEVICE_PACKAGES := $(RTL9617C_COMMON_PACKAGES) $(RTL9617C_WIFI_PACKAGES) $(RTL9617C_FXS_PACKAGES)
 endef
 TARGET_DEVICES += tianyi_tyfza1_4ge_asic
+
+define Device/tianyi_tyfca1_2p5g
+  DEVICE_VENDOR := Tianyi
+  DEVICE_MODEL := TYFCA1
+  DEVICE_VARIANT := 2.5G
+  SUPPORTED_DEVICES += tianyi,tyfca1-2p5g
+  DEVICE_DTS := rtl9617c-tianyi-tyfca1-2p5g
+  DEVICE_PACKAGES := $(RTL9617C_COMMON_PACKAGES) $(RTL9617C_WIFI_PACKAGES)
+endef
+TARGET_DEVICES += tianyi_tyfca1_2p5g
 
 define Device/youhua_pt1570_r10_4ge
   DEVICE_VENDOR := Youhua

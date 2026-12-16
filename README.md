@@ -9,13 +9,6 @@
 - **单次编译产出全部设备**：一个 `.config` 同时选中 8 个设备 profile，一次编译出全部镜像，避免重复编译
 - **集成网络增强包**：usque / PassWall / smartdns / mosdns / AdGuard Home / WireGuard 全部内置并带 LuCI 管理界面
 
-## 分支说明
-
-| 分支 | 内容 | 构建触发 |
-|---|---|---|
-| **main** | 源码与上游 crysister master 完全一致，仅 CI 与软件包配置不同 | push / `v*` tag / 手动 |
-| **dev** | main + pon-control 数据面补丁（PLOAM Alloc-ID 兼容、孤儿 T-CONT 上行路径合成等实验性修复） | 仅 `v*` tag / 手动（Actions 页 Run workflow） |
-
 ## 支持设备
 
 | 设备 | 变体 | 包集 |
@@ -74,8 +67,8 @@
 
 | 工作流 | 触发 | 作用 |
 |---|---|---|
-| `Build Firmware Release` | main 推送 / `v*` tag / 手动（dev 仅手动） | 单 job 一次编译全部 8 个设备并发布 Release |
-| `Sync Upstream` | 每天北京时间 04:00 / 手动 | merge 上游 crysister master 到 main/dev；工作流与自定义 feed 冲突自动按本仓库版本保留，其余冲突中止并报错 |
+| `Build Firmware Release` | main 推送 / `v*` tag / 手动 | 单 job 一次编译全部 8 个设备并发布 Release |
+| `Sync Upstream` | 每天北京时间 04:00 / 手动 | merge 上游 crysister master 到 main；工作流与自定义 feed 冲突自动按本仓库版本保留，其余冲突中止并报错 |
 
 构建环境要点（`.github/workflows/release.yml`）：
 
