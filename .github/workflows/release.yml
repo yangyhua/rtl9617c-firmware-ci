@@ -148,6 +148,9 @@ jobs:
           CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1570_r10_4ge=y
           CONFIG_TARGET_ROOTFS_INITRAMFS=y
           CONFIG_PACKAGE_luci=y
+          # 简体中文翻译包：开启后所有 LuCI 组件（base+应用+主题，含 vantage）
+          # 的 luci-i18n-*-zh-hans 自动默认选中（luci.mk DEFAULT:=LUCI_LANG_*)
+          CONFIG_LUCI_LANG_zh_Hans=y
           # Vantage 主题（anothaDev 官方源）+ RTL9617C PON 管理界面 + tcpdump
           CONFIG_PACKAGE_luci-theme-vantage=y
           CONFIG_PACKAGE_luci-app-rtl9617c-pon=y
