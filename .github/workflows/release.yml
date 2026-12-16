@@ -264,7 +264,7 @@ jobs:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('dev-{0}', steps.stamp.outputs.stamp) }}
           name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('Dev {0}', steps.stamp.outputs.stamp) }}
           body: |
-            ## 固件下载（dev 测试版，仅 PT1500-H10）
+            ## dev 测试固件（PT1500-H10专用）
             dev 分支为 PON 数据面测试固件：精简包（无 PassWall/DNS 三件套/usque），含 pon-control 数据面补丁。
             文件名带 **-dev** 后缀，与 main 全量版共存互不覆盖。格式：
             `immortalwrt-<日期YYMMDD>-rtl9617c-generic-<设备>-<类型>-dev.itb`
