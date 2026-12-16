@@ -117,8 +117,17 @@ jobs:
           ./scripts/feeds update -a
           # dev 精简版：不装 mosdns/v2ray-geodata/golang 等重编译组件（仅 PON 测试用途）
           # fix: rust host 编译时 rust-lang ci-artifacts 404（rustc 1.96.1 无预编译 LLVM），
-          # 改为源码编译 LLVM（与官方 master packages feed 现状一致）
-          sed -i 's/llvm.download-ci-llvm=true/llvm.download-ci-llvm=false/g' feeds/packages/lang/rust/Makefile
+          # 改为源码编译 LLVM（与官方 master packages feed 现状一致）。
+          # 借鉴 ponwrt-AN7581：grep 前置防御——feed 升级后若上游改写/迁移该行，
+          # 立即显式报错前移失败点，而不是 sed 静默无效、1 小时后才在 rust 编译处挂掉
+          RUST_MK=feeds/packages/lang/rust/Makefile
+          if grep -q 'llvm\.download-ci-llvm=true' "$RUST_MK"; then
+            sed -i 's/llvm\.download-ci-llvm=true/llvm.download-ci-llvm=false/g' "$RUST_MK"
+          elif grep -q 'llvm\.download-ci-llvm=false' "$RUST_MK"; then
+            echo "rust download-ci-llvm 已是 false，无需修补"
+          else
+            echo "::error::rust Makefile 未匹配 download-ci-llvm（$RUST_MK），上游结构可能已变更，请人工检查" && exit 1
+          fi
           # pon-control 数据面补丁：PLOAM 分配 Alloc-ID 兼容 + 孤儿 T-CONT 上行路径合成 + MIB 调试导出
           ( cd feeds/rtl9617c/rtl9617c-pon-control && git apply "$GITHUB_WORKSPACE/.github/patches/pon-control-data-plane.patch" )
           ./scripts/feeds install -a
