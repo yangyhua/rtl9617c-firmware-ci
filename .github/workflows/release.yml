@@ -42,7 +42,7 @@ jobs:
     # 避免 matrix 并行时把相同的工具链与软件包重复编译 8 遍
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Free disk space
         run: |
@@ -84,7 +84,7 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Cache ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.ccache
           key: ccache-rtl9617c-${{ github.sha }}
@@ -92,7 +92,7 @@ jobs:
             ccache-rtl9617c-
 
       - name: Cache toolchain
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             staging_dir/toolchain-*
@@ -102,7 +102,7 @@ jobs:
             toolchain-rtl9617c-
 
       - name: Cache host tools
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             staging_dir/host
@@ -180,7 +180,7 @@ jobs:
 
       - name: Upload build logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: buildlogs
           path: |
@@ -216,7 +216,7 @@ jobs:
           ls -lh "$OUT"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: firmware-all
           path: artifact/
@@ -240,7 +240,7 @@ jobs:
         run: echo "stamp=$(date -u +%y%m%d)" >> "$GITHUB_OUTPUT"
 
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: artifacts/
           merge-multiple: true
@@ -253,7 +253,7 @@ jobs:
           ls -lh
 
       - name: Create Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           # v* tag → tag 名即版本号；其余（main 推送/每日同步/手动 dispatch）
           # → 日期版本号（261209 式 YYMMDD），同天构建覆盖更新同一 Release
