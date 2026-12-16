@@ -259,10 +259,10 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
-          # v* tag → tag 名即版本号；其余（main 推送/每日同步/手动 dispatch）
-          # → 日期版本号（261209 式 YYMMDD），同天构建覆盖更新同一 Release
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('{0}', steps.stamp.outputs.stamp) }}
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('Release {0}', steps.stamp.outputs.stamp) }}
+          # dev 发布独立于 main：tag = dev-<日期>、名称 = "Dev <日期>"，与 main 的日期 Release 完全隔离
+          # v* tag → tag 名即版本号；其余（手动 dispatch）→ Dev <YYMMDD>
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('dev-{0}', steps.stamp.outputs.stamp) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('Dev {0}', steps.stamp.outputs.stamp) }}
           body: |
             ## 固件下载（dev 测试版，仅 PT1500-H10）
             dev 分支为 PON 数据面测试固件：精简包（无 PassWall/DNS 三件套/usque），含 pon-control 数据面补丁。
