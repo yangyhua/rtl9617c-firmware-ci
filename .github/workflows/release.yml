@@ -134,17 +134,18 @@ jobs:
           cat > .config <<EOF
           CONFIG_TARGET_${BOARD}=y
           CONFIG_TARGET_${BOARD}_${SUBTARGET}=y
-          # 多设备模式：不开此开关时设备选择是 choice（单选），8 个 DEVICE=y 只生效最后一个
+          # 多设备模式：TARGET_MULTI_PROFILE 在 "Target Profile" choice 中与单设备互斥；
+          # 选中后设备用 Target Devices 菜单下的 TARGET_DEVICE_* 符号多选（target-metadata.pl）
           CONFIG_TARGET_MULTI_PROFILE=y
           # 全部 8 个设备 profile（单次 make 同时产出）
-          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1500_h10_2p5g=y
-          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1500_h01_2p5g=y
-          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1570_h10_cu_2p5g=y
-          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_2p5g=y
-          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_4ge=y
-          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_2p5g_asic=y
-          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_4ge_asic=y
-          CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1570_r10_4ge=y
+          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1500_h10_2p5g=y
+          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1500_h01_2p5g=y
+          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1570_h10_cu_2p5g=y
+          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_2p5g=y
+          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_4ge=y
+          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_2p5g_asic=y
+          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_4ge_asic=y
+          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1570_r10_4ge=y
           CONFIG_TARGET_ROOTFS_INITRAMFS=y
           CONFIG_PACKAGE_luci=y
           # Vantage 主题（anothaDev 官方源）+ RTL9617C PON 管理界面 + tcpdump
