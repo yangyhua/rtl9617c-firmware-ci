@@ -1,4 +1,4 @@
-# rtl9617c-firmware-ci
+# rtl9617c-immortalwrt-ci
 
 针对 Realtek **RTL9617C (Taurus)** PON SoC 设备的固件自动构建与发布仓库。
 
@@ -47,7 +47,7 @@
 
 ## 固件下载
 
-前往 [Releases](https://github.com/yangyhua/rtl9617c-firmware-ci/releases) 页面：
+前往 [Releases](https://github.com/yangyhua/rtl9617c-immortalwrt-ci/releases) 页面：
 
 - **`Release <日期>`（正式版本）**：构建成功即发布，版本号为构建日期（YYMMDD 格式），同一天内多次构建覆盖更新同一 Release
 - **`v*` tag Release**：手动打 `v` 开头的 tag 可发布固定版本号，便于锁版回退
