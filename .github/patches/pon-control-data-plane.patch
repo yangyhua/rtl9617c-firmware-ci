@@ -1,49 +1,18 @@
-From f81f419bcd351e3a985db3acddd9519e4d49c031 Mon Sep 17 00:00:00 2001
-From: yangyhua <yangyhua@users.noreply.github.com>
-Date: Sat, 12 Dec 2026 15:51:42 +0800
-Subject: [PATCH] omci: tolerate PLOAM-assigned Alloc-IDs and synthesize
- upstream paths
-
-Two China Mobile XG-PON provisioning patterns broke traffic setup:
-
-1. Alloc-IDs assigned via PLOAM leave OMCI T-CONT attributes at 0xffff.
-   The derivation dropped such T-CONTs and paths_bytes failed wholesale
-   with Err(-22), so itu_paths never reached the driver. Keep those
-   T-CONTs (the driver substitutes the ONU default Alloc-ID) and export
-   affected paths downstream-only instead of erroring out.
-
-2. Some OLTs provision only a downstream GEM behind a Multicast GEM IWTP
-   plus a T-CONT whose Alloc-ID attribute carries the concrete ONU default
-   Alloc-ID; no mapper, IWTP, or upstream CTP is created and the CTP's
-   T-CONT/priority-queue pointers stay zero. Convert the downstream path
-   into a bidirectional one backed by the orphan T-CONT, and let the
-   exporter drive upstream directly from the T-CONT Alloc-ID without the
-   queue-binding machinery.
-
-Also add PON_OMCID_DEBUG-gated MIB dump (/tmp/pon-mib-dump.txt) and a
-provisioning statistics log to make on-device diagnosis possible.
----
- files/etc/init.d/pon     |   2 +
- omci/src/lib.rs          |  68 +++++++++++++++----
- omci/src/mib.rs          | 140 ++++++++++++++++++++++++++++++++++++---
- omci/src/provisioning.rs |   4 ++
- 4 files changed, 190 insertions(+), 24 deletions(-)
-
 diff --git a/files/etc/init.d/pon b/files/etc/init.d/pon
-index 15506ff..a3c94e4 100755
+index 15506ff..ccc9932 100755
 --- a/files/etc/init.d/pon
 +++ b/files/etc/init.d/pon
-@@ -103,6 +103,8 @@ configure_link() {
- 		pon_stage=activation
+@@ -104,6 +104,8 @@ configure_link() {
  		printf '1\n' > "$device/activation" || return $?
  		pon_stage=omci_daemon
-+		config_get_bool pon_debug pon debug 0
-+		[ "$pon_debug" = 1 ] && export PON_OMCID_DEBUG=1
  		procd_open_instance omci
++		config_get_bool pon_debug pon debug 0
++		[ "$pon_debug" = 1 ] && procd_set_param env PON_OMCID_DEBUG=1
  		procd_set_param command /usr/sbin/pon-omcid
  		procd_set_param file /etc/config/pon
+ 		procd_set_param respawn "$respawn_threshold" "$respawn_timeout" "$respawn_retry"
 diff --git a/omci/src/lib.rs b/omci/src/lib.rs
-index f958a0c..6da54dd 100644
+index 931975d..d5a600c 100644
 --- a/omci/src/lib.rs
 +++ b/omci/src/lib.rs
 @@ -12,7 +12,7 @@ mod wire;
@@ -55,7 +24,7 @@ index f958a0c..6da54dd 100644
  use protocol::{Request, Response};
  
  #[repr(C)]
-@@ -377,6 +377,14 @@ fn paths_bytes(mib: &Mib) -> Result<Vec<u8>, i32> {
+@@ -438,6 +438,14 @@ fn paths_bytes(mib: &Mib) -> Result<Vec<u8>, i32> {
      // The original wrapper activates only queues referenced by GEMs or explicitly set by the OLT.
      let mut groups = BTreeMap::<u16, Vec<(u16, u16, u8)>>::new();
      for (id, owner) in active {
@@ -70,7 +39,7 @@ index f958a0c..6da54dd 100644
          let queue = entity(schema::CLASS_PRIORITY_QUEUE, id).ok_or(-22)?;
          let related = attribute(queue, 6).filter(|v| v.len() >= 4).ok_or(-22)?;
          let priority = u16::from_be_bytes([related[2], related[3]]);
-@@ -389,7 +397,6 @@ fn paths_bytes(mib: &Mib) -> Result<Vec<u8>, i32> {
+@@ -450,7 +458,6 @@ fn paths_bytes(mib: &Mib) -> Result<Vec<u8>, i32> {
                  .and_then(|v| v.first())
                  .ok_or(-22)?
          };
@@ -78,7 +47,7 @@ index f958a0c..6da54dd 100644
          let weight = if policy == 2 {
              let weight = *attribute(queue, 8).and_then(|v| v.first()).ok_or(-22)?;
              if weight == 0 { return Err(-22); }
-@@ -428,22 +435,55 @@ fn paths_bytes(mib: &Mib) -> Result<Vec<u8>, i32> {
+@@ -489,22 +496,55 @@ fn paths_bytes(mib: &Mib) -> Result<Vec<u8>, i32> {
      bytes.extend_from_slice(&(paths.len() as u16).to_le_bytes());
      bytes.extend_from_slice(&profiles_len.to_le_bytes());
      bytes.extend_from_slice(&[0; 6]);
@@ -144,7 +113,7 @@ index f958a0c..6da54dd 100644
              }
              if let Some(&first) = attribute(ctp, 10).and_then(|v| v.first()) {
                  encrypted = u8::from(first == 1);
-@@ -480,7 +520,9 @@ fn paths_bytes(mib: &Mib) -> Result<Vec<u8>, i32> {
+@@ -541,7 +581,9 @@ fn paths_bytes(mib: &Mib) -> Result<Vec<u8>, i32> {
      let mut schedulers = 0u16;
      for owner in active_tconts {
          if !(0x8000..0x801f).contains(&owner) { return Err(-22); }
@@ -156,12 +125,12 @@ index f958a0c..6da54dd 100644
          bytes.extend_from_slice(&(owner - 0x8000 + 1).to_le_bytes());
          bytes.extend_from_slice(&[0; 2]);
 diff --git a/omci/src/mib.rs b/omci/src/mib.rs
-index e39b477..5ef773b 100644
+index f57ef5b..cb75fbf 100644
 --- a/omci/src/mib.rs
 +++ b/omci/src/mib.rs
-@@ -23,6 +23,17 @@ const TCONT_COUNT: u16 = 31;
+@@ -22,6 +22,18 @@ use super::security;
+ const TCONT_COUNT: u16 = 31;
  const TCONT_FIRST_ENTITY: u16 = 0x8000;
- const ETHERNET_UNI_COUNT: u16 = 4;
  const QUEUES_PER_TCONT: u16 = 8;
 +
 +/// Set PON_OMCID_DEBUG=1 to log provisioning derivation decisions and dump the MIB.
@@ -174,10 +143,11 @@ index e39b477..5ef773b 100644
 +        eprintln!("pon-omcid: {message}");
 +    }
 +}
- const QUEUES_PER_UNI: u16 = 8;
++const QUEUES_PER_UNI: u16 = 8;
  const UPSTREAM_PRIORITY_QUEUE_COUNT: u16 = TCONT_COUNT * QUEUES_PER_TCONT;
- const DOWNSTREAM_PRIORITY_QUEUE_COUNT: u16 = ETHERNET_UNI_COUNT * QUEUES_PER_UNI;
-@@ -244,6 +255,32 @@ struct UploadRecord {
+ const TOTAL_GEM_PORT_COUNT: u16 = 248;
+ const VEIP_ENTITY: u16 = 0x0a01;
+@@ -245,6 +257,32 @@ struct UploadRecord {
  }
  
  impl Mib {
@@ -210,7 +180,7 @@ index e39b477..5ef773b 100644
      pub fn from_identity(identity: &IdentityConfig) -> Self {
          let onu_serial: [u8; 8] = identity
              .onu_g_serial()
-@@ -475,14 +512,46 @@ impl Mib {
+@@ -490,14 +528,46 @@ impl Mib {
          }
  
          match request.action {
@@ -261,7 +231,7 @@ index e39b477..5ef773b 100644
              ACTION_MIB_UPLOAD => self.handle_mib_upload(request),
              ACTION_MIB_UPLOAD_NEXT => self.handle_mib_upload_next(request),
              ACTION_MIB_RESET => self.handle_mib_reset(request),
-@@ -1348,9 +1417,10 @@ impl Mib {
+@@ -1360,9 +1430,10 @@ impl Mib {
              else {
                  continue;
              };
@@ -275,7 +245,7 @@ index e39b477..5ef773b 100644
          }
          snapshot.configured_tconts = tcont_alloc.len();
  
-@@ -1390,7 +1460,8 @@ impl Mib {
+@@ -1402,7 +1473,8 @@ impl Mib {
                              vlan_id: DATA_PATH_VLAN_ANY,
                              pbit_mask: if direction & 1 != 0 { u8::MAX } else { 0 },
                              downstream_pbits: if direction & 2 != 0 { u8::MAX } else { 0 },
@@ -285,7 +255,7 @@ index e39b477..5ef773b 100644
                              vlan_profiles: [None; 5],
                              vlan_exclude: 0, unmarked_mode: 0, default_priority: 0, mapper_dscp: [0; 24],
                          },
-@@ -1423,6 +1494,7 @@ impl Mib {
+@@ -1435,6 +1507,7 @@ impl Mib {
                      vlan_id: DATA_PATH_VLAN_ANY,
                      pbit_mask: u8::MAX,
                      downstream_pbits: u8::MAX,
@@ -293,7 +263,7 @@ index e39b477..5ef773b 100644
                      multicast: true,
                      vlan_profiles: [None, None, None,
                          None, profile(CLASS_MULTICAST_GEM_INTERWORKING_TP, iwtp_id)],
-@@ -1639,6 +1711,7 @@ impl Mib {
+@@ -1651,6 +1724,7 @@ impl Mib {
           * Class 281 activates its downstream GEM at creation time. Existing bridge
           * paths preserve concrete VIDs; DATA_PATH_VLAN_ANY represents GEM-wide delivery.
           */
@@ -301,7 +271,7 @@ index e39b477..5ef773b 100644
          for path in multicast_by_iwtp.into_values() {
              if !bridged_multicast.contains(&path.gem_id) && !snapshot
                  .data_paths
-@@ -1649,6 +1722,36 @@ impl Mib {
+@@ -1661,6 +1735,36 @@ impl Mib {
              }
          }
  
@@ -338,7 +308,7 @@ index e39b477..5ef773b 100644
          for (&(class_id, _), entity) in &self.entities {
              match class_id {
                  CLASS_GEM_PORT_NETWORK_CTP => {
-@@ -1692,6 +1795,17 @@ impl Mib {
+@@ -1704,6 +1808,21 @@ impl Mib {
              )
          });
          snapshot.data_paths.dedup();
@@ -353,10 +323,14 @@ index e39b477..5ef773b 100644
 +            snapshot.data_paths.len(),
 +            snapshot.vlan_rules,
 +        ));
++        // The OLT may provision in pull mode (MIB Upload only, no Create/Set),
++        // so dump_debug() would never fire from mutation handlers alone.
++        // Also dump here: provisioning derivation runs on every MIB sync.
++        self.dump_debug();
          /*
           * A VLAN Tagging Filter gains its role from the associated MAC bridge port.
           * The resolved GEM or Class 281 reference classifies unicast and multicast VLANs.
-@@ -1848,7 +1962,9 @@ impl Mib {
+@@ -1860,7 +1979,9 @@ impl Mib {
          }
          let mut desired = BTreeMap::new();
          for path in self.provisioning_snapshot().data_paths {
@@ -367,7 +341,7 @@ index e39b477..5ef773b 100644
              if let Some((&(_, id), ctp)) = self.entities.iter().find(|(&(class, _), entity)|
                  class == CLASS_GEM_PORT_NETWORK_CTP
                      && entity.attributes.get(&1).and_then(|a| be_u16(&a.value)) == Some(path.gem_id)) {
-@@ -2363,7 +2479,8 @@ mod tests {
+@@ -2375,7 +2496,8 @@ mod tests {
                  vlan_id: 85,
                  pbit_mask: u8::MAX,
                  downstream_pbits: u8::MAX,
@@ -377,7 +351,7 @@ index e39b477..5ef773b 100644
                  vlan_profiles: [None; 5],
                  vlan_exclude: 0,
                  unmarked_mode: 0,
-@@ -2375,7 +2492,8 @@ mod tests {
+@@ -2387,7 +2509,8 @@ mod tests {
                  vlan_id: DATA_PATH_VLAN_UNTAGGED,
                  pbit_mask: u8::MAX,
                  downstream_pbits: u8::MAX,
@@ -402,6 +376,3 @@ index db72b5c..1a2929b 100644
      /// VEIP, UNI bridge port, ANI bridge port, mapper, and GEM IWTP, in wire order.
      pub vlan_profiles: [Option<u16>; 5],
      pub vlan_exclude: u8,
--- 
-2.55.0.windows.3
-
