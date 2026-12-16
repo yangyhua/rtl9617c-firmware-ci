@@ -38,7 +38,7 @@ jobs:
     # ubuntu-latest 只有 clang 20+，其 lld orphan-section 处理会导致 PE code overlaps mailbox 链接失败
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    # 加速：所有设备共用同一 target/subtarget，单 job 一次编译产出全部 8 个设备的镜像，
+    # 加速：同一 target/subtarget，单 job 一次编译产出（dev 只出 PT1500-H10 两版）
     # 避免 matrix 并行时把相同的工具链与软件包重复编译 8 遍
     steps:
       - name: Checkout
@@ -137,15 +137,9 @@ jobs:
           # 多设备模式：TARGET_MULTI_PROFILE 在 "Target Profile" choice 中与单设备互斥；
           # 选中后设备用 Target Devices 菜单下的 TARGET_DEVICE_* 符号多选（target-metadata.pl）
           CONFIG_TARGET_MULTI_PROFILE=y
-          # 全部 8 个设备 profile（单次 make 同时产出）
+          # dev 分支只出 Youhua PT1500-H10 两个硬件版本（h10/h01，单次 make 同时产出）
           CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1500_h10_2p5g=y
           CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1500_h01_2p5g=y
-          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1570_h10_cu_2p5g=y
-          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_2p5g=y
-          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_4ge=y
-          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_2p5g_asic=y
-          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_tianyi_tyfza1_4ge_asic=y
-          CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1570_r10_4ge=y
           CONFIG_TARGET_ROOTFS_INITRAMFS=y
           CONFIG_PACKAGE_luci=y
           # 简体中文翻译包：开启后所有 LuCI 组件（base+应用+主题，含 vantage）
