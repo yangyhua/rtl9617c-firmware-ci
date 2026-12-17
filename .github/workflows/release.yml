@@ -1,4 +1,9 @@
-name: Build Firmware Release
+name: Build Dev Firmware
+
+# 构建名（Actions 列表显示）：dev + commit 主题
+# - push：自动取提交消息
+# - 手动 dispatch：GitHub 默认只显示 workflow 名，需在触发时传 commit_note
+run-name: dev ${{ github.event.head_commit.message || inputs.commit_note || github.sha }}
 
 on:
   # 所有 push（main 分支 / v* tag），job 内按 ref 分流
@@ -6,6 +11,11 @@ on:
   # 手动触发：可在 Actions 页面选择是否发布 Release
   workflow_dispatch:
     inputs:
+      commit_note:
+        description: '构建名标注（commit 主题），留空则用短 SHA'
+        required: false
+        default: ''
+        type: string
       upload_release:
         description: '构建完成后发布正式 Release（日期版本号）'
         required: false
@@ -28,7 +38,7 @@ env:
 
 jobs:
   build:
-    name: Build all devices
+    name: Build Dev Firmware
     # dev 分支不自动构建：仅手动触发（Actions 页 Run workflow）或 v* tag 执行；
     # push 到 dev 只同步代码，不触发编译发布
     if: >-
