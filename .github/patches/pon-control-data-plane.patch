@@ -11,127 +11,14 @@ index 15506ff..ccc9932 100755
  		procd_set_param command /usr/sbin/pon-omcid
  		procd_set_param file /etc/config/pon
  		procd_set_param respawn "$respawn_threshold" "$respawn_timeout" "$respawn_retry"
-diff --git a/omci/src/lib.rs b/omci/src/lib.rs
-index 931975d..d5a600c 100644
---- a/omci/src/lib.rs
-+++ b/omci/src/lib.rs
-@@ -12,7 +12,7 @@ mod wire;
- use std::collections::{BTreeMap, BTreeSet, VecDeque};
- use std::slice;
- use config::IdentityConfig;
--use mib::Mib;
-+use mib::{debug_log, Mib};
- use protocol::{Request, Response};
- 
- #[repr(C)]
-@@ -438,6 +438,14 @@ fn paths_bytes(mib: &Mib) -> Result<Vec<u8>, i32> {
-     // The original wrapper activates only queues referenced by GEMs or explicitly set by the OLT.
-     let mut groups = BTreeMap::<u16, Vec<(u16, u16, u8)>>::new();
-     for (id, owner) in active {
-+        if !(0x8000..0x801f).contains(&owner) {
-+            /* OLT-created T-CONTs live outside the simulated slot range; their queues
-+             * cannot map to driver PUC slots. Skip scheduler setup but keep paths. */
-+            debug_log(&format!(
-+                "queue {id} owner {owner:#06x} outside slot range; skipping scheduler setup"
-+            ));
-+            continue;
-+        }
-         let queue = entity(schema::CLASS_PRIORITY_QUEUE, id).ok_or(-22)?;
-         let related = attribute(queue, 6).filter(|v| v.len() >= 4).ok_or(-22)?;
-         let priority = u16::from_be_bytes([related[2], related[3]]);
-@@ -450,7 +458,6 @@ fn paths_bytes(mib: &Mib) -> Result<Vec<u8>, i32> {
-                 .and_then(|v| v.first())
-                 .ok_or(-22)?
-         };
--        if !(0x8000..0x801f).contains(&owner) { return Err(-22); }
-         let weight = if policy == 2 {
-             let weight = *attribute(queue, 8).and_then(|v| v.first()).ok_or(-22)?;
-             if weight == 0 { return Err(-22); }
-@@ -489,22 +496,55 @@ fn paths_bytes(mib: &Mib) -> Result<Vec<u8>, i32> {
-     bytes.extend_from_slice(&(paths.len() as u16).to_le_bytes());
-     bytes.extend_from_slice(&profiles_len.to_le_bytes());
-     bytes.extend_from_slice(&[0; 6]);
--    for path in paths {
-+    for mut path in paths {
-         let mut alloc_id = path.alloc_id;
-         let mut tcont = 0;
-         let mut queue = 0;
-         let mut encrypted = 0;
-         if let Some(ctp) = ctp(path.gem_id) {
-             if !path.multicast && path.pbit_mask != 0 {
--                let binding = *graph.gem_queue_bindings.get(&ctp.entity_id).ok_or(-2)?;
--                let owner = binding.1;
--                if !(0x8000..0x801f).contains(&owner) { return Err(-22); }
--                let slot = *mapping.get(&binding).ok_or(-22)?;
--                alloc_id = word(entity(schema::CLASS_TCONT, owner).ok_or(-22)?, 1).ok_or(-22)?;
--                if alloc_id == u16::MAX { return Err(-22); }
--                tcont = owner - 0x8000 + 1;
--                queue = slot;
--                active_tconts.insert(owner);
-+                if let Some(owner) = path.tcont_owner {
-+                    /* Synthesized orphan-T-CONT path: the CTP's T-CONT and
-+                     * priority-queue pointers are zero, so there is no queue
-+                     * binding to consult; drive upstream directly from the
-+                     * T-CONT's own Alloc-ID. */
-+                    if (0x8000..0x801f).contains(&owner) {
-+                        alloc_id = word(entity(schema::CLASS_TCONT, owner).ok_or(-22)?, 1)
-+                            .filter(|&value| value != u16::MAX)
-+                            .unwrap_or(path.alloc_id);
-+                        tcont = owner - 0x8000 + 1;
-+                        active_tconts.insert(owner);
-+                    }
-+                } else {
-+                match graph.gem_queue_bindings.get(&ctp.entity_id).copied() {
-+                    Some(binding) if (0x8000..0x801f).contains(&binding.1) => {
-+                        let owner = binding.1;
-+                        let slot = *mapping.get(&binding).ok_or(-2)?;
-+                        alloc_id = word(entity(schema::CLASS_TCONT, owner).ok_or(-22)?, 1).ok_or(-22)?;
-+                        if alloc_id == u16::MAX {
-+                            /* OLT assigned the Alloc-ID via PLOAM only; the driver
-+                             * substitutes the ONU default Alloc-ID when activating. */
-+                            debug_log(&format!(
-+                                "path gem {}: tcont {owner:#06x} Alloc-ID unassigned (0xffff); driver will activate it with the ONU default Alloc-ID",
-+                                path.gem_id,
-+                            ));
-+                        }
-+                        tcont = owner - 0x8000 + 1;
-+                        queue = slot;
-+                        active_tconts.insert(owner);
-+                    }
-+                    _ => {
-+                        /* OLT-created T-CONTs live outside the simulated slot range or the
-+                         * queue grouping skipped them; export downstream-only instead of
-+                         * failing the whole mapping. */
-+                        debug_log(&format!(
-+                            "path gem {}: no usable queue binding; exporting downstream-only",
-+                            path.gem_id,
-+                        ));
-+                        path.pbit_mask = 0;
-+                    }
-+                }
-+                }
-             }
-             if let Some(&first) = attribute(ctp, 10).and_then(|v| v.first()) {
-                 encrypted = u8::from(first == 1);
-@@ -541,7 +581,9 @@ fn paths_bytes(mib: &Mib) -> Result<Vec<u8>, i32> {
-     let mut schedulers = 0u16;
-     for owner in active_tconts {
-         if !(0x8000..0x801f).contains(&owner) { return Err(-22); }
--        let table = *weights.get(&owner).ok_or(-22)?;
-+        /* Synthesized orphan-T-CONT paths have no simulated queue grouping;
-+         * the driver's default strict-priority schedule covers them. */
-+        let table = *weights.get(&owner).unwrap_or(&[0; 8]);
-         if table == [0; 8] { continue; }
-         bytes.extend_from_slice(&(owner - 0x8000 + 1).to_le_bytes());
-         bytes.extend_from_slice(&[0; 2]);
 diff --git a/omci/src/mib.rs b/omci/src/mib.rs
-index f57ef5b..cb75fbf 100644
+index e39b477..56df895 100644
 --- a/omci/src/mib.rs
 +++ b/omci/src/mib.rs
-@@ -22,6 +22,18 @@ use super::security;
- const TCONT_COUNT: u16 = 31;
- const TCONT_FIRST_ENTITY: u16 = 0x8000;
+@@ -24,6 +24,18 @@ const TCONT_FIRST_ENTITY: u16 = 0x8000;
+ const ETHERNET_UNI_COUNT: u16 = 4;
  const QUEUES_PER_TCONT: u16 = 8;
+ const QUEUES_PER_UNI: u16 = 8;
 +
 +/// Set PON_OMCID_DEBUG=1 to log provisioning derivation decisions and dump the MIB.
 +pub fn debug_enabled() -> bool {
@@ -143,11 +30,11 @@ index f57ef5b..cb75fbf 100644
 +        eprintln!("pon-omcid: {message}");
 +    }
 +}
-+const QUEUES_PER_UNI: u16 = 8;
++
  const UPSTREAM_PRIORITY_QUEUE_COUNT: u16 = TCONT_COUNT * QUEUES_PER_TCONT;
- const TOTAL_GEM_PORT_COUNT: u16 = 248;
- const VEIP_ENTITY: u16 = 0x0a01;
-@@ -245,6 +257,32 @@ struct UploadRecord {
+ const DOWNSTREAM_PRIORITY_QUEUE_COUNT: u16 = ETHERNET_UNI_COUNT * QUEUES_PER_UNI;
+ const TOTAL_PRIORITY_QUEUE_COUNT: u16 =
+@@ -244,6 +256,32 @@ struct UploadRecord {
  }
  
  impl Mib {
@@ -180,7 +67,7 @@ index f57ef5b..cb75fbf 100644
      pub fn from_identity(identity: &IdentityConfig) -> Self {
          let onu_serial: [u8; 8] = identity
              .onu_g_serial()
-@@ -490,14 +528,46 @@ impl Mib {
+@@ -475,17 +513,48 @@ impl Mib {
          }
  
          match request.action {
@@ -220,6 +107,9 @@ index f57ef5b..cb75fbf 100644
 +                }
 +                response
 +            }
+             ACTION_MIB_UPLOAD => self.handle_mib_upload(request),
+             ACTION_MIB_UPLOAD_NEXT => self.handle_mib_upload_next(request),
+-            ACTION_MIB_RESET => self.handle_mib_reset(request),
 +            ACTION_MIB_RESET => {
 +                let response = self.handle_mib_reset(request);
 +                if response.result() == Some(RESULT_SUCCESS) {
@@ -228,42 +118,10 @@ index f57ef5b..cb75fbf 100644
 +                }
 +                response
 +            }
-             ACTION_MIB_UPLOAD => self.handle_mib_upload(request),
-             ACTION_MIB_UPLOAD_NEXT => self.handle_mib_upload_next(request),
-             ACTION_MIB_RESET => self.handle_mib_reset(request),
-@@ -1360,9 +1430,10 @@ impl Mib {
-             else {
-                 continue;
-             };
--            if alloc != 0xffff {
--                tcont_alloc.insert(entity_id, alloc);
--            }
-+            /* Some OLTs (e.g. China Mobile) assign Alloc-IDs via PLOAM only and leave the
-+             * OMCI attribute at 0xffff. Keep the entity so downstream paths still derive;
-+             * the driver substitutes the ONU's default Alloc-ID when activating it. */
-+            tcont_alloc.insert(entity_id, alloc);
+             ACTION_SYNCHRONIZE_TIME => self.handle_synchronize_time(request),
+             _ => Response::new(request, RESULT_COMMAND_NOT_SUPPORTED),
          }
-         snapshot.configured_tconts = tcont_alloc.len();
- 
-@@ -1402,7 +1473,8 @@ impl Mib {
-                             vlan_id: DATA_PATH_VLAN_ANY,
-                             pbit_mask: if direction & 1 != 0 { u8::MAX } else { 0 },
-                             downstream_pbits: if direction & 2 != 0 { u8::MAX } else { 0 },
--                            multicast: false,
-+                            tcont_owner: None,
-+                    multicast: false,
-                             vlan_profiles: [None; 5],
-                             vlan_exclude: 0, unmarked_mode: 0, default_priority: 0, mapper_dscp: [0; 24],
-                         },
-@@ -1435,6 +1507,7 @@ impl Mib {
-                     vlan_id: DATA_PATH_VLAN_ANY,
-                     pbit_mask: u8::MAX,
-                     downstream_pbits: u8::MAX,
-+                    tcont_owner: None,
-                     multicast: true,
-                     vlan_profiles: [None, None, None,
-                         None, profile(CLASS_MULTICAST_GEM_INTERWORKING_TP, iwtp_id)],
-@@ -1651,6 +1724,7 @@ impl Mib {
+@@ -1639,6 +1708,7 @@ impl Mib {
           * Class 281 activates its downstream GEM at creation time. Existing bridge
           * paths preserve concrete VIDs; DATA_PATH_VLAN_ANY represents GEM-wide delivery.
           */
@@ -271,44 +129,7 @@ index f57ef5b..cb75fbf 100644
          for path in multicast_by_iwtp.into_values() {
              if !bridged_multicast.contains(&path.gem_id) && !snapshot
                  .data_paths
-@@ -1661,6 +1735,36 @@ impl Mib {
-             }
-         }
- 
-+        /*
-+         * Some OLTs (observed on China Mobile XG-PON) provision only a
-+         * downstream GEM behind a Multicast GEM IWTP plus a T-CONT whose
-+         * Alloc-ID attribute carries a concrete value (the ONU default
-+         * Alloc-ID, 1024 + ONU-ID). No mapper, GEM IWTP, or upstream GEM CTP
-+         * is ever created and the CTP's T-CONT/priority-queue pointers stay
-+         * zero, so regular derivation yields no upstream path and the driver
-+         * transmits nothing. Convert the downstream path into a bidirectional
-+         * one backed by that orphan T-CONT, mirroring how vendor stacks
-+         * forward on the default Alloc-ID.
-+         */
-+        if !snapshot.data_paths.iter().any(|path| !path.multicast && path.pbit_mask != 0) {
-+            if let Some((&tcont_id, &alloc_id)) = tcont_alloc.iter()
-+                .find(|(_, &alloc)| alloc != u16::MAX)
-+            {
-+                if let Some(path) = snapshot.data_paths.iter_mut()
-+                    .find(|path| path.downstream_pbits != 0)
-+                {
-+                    debug_log(&format!(
-+                        "no upstream path derived; synthesizing upstream on tcont {tcont_id:#06x} alloc {alloc_id} over gem {:#06x}",
-+                        path.gem_id,
-+                    ));
-+                    path.multicast = false;
-+                    path.alloc_id = alloc_id;
-+                    path.pbit_mask = u8::MAX;
-+                    path.tcont_owner = Some(tcont_id);
-+                }
-+            }
-+        }
-+
-         for (&(class_id, _), entity) in &self.entities {
-             match class_id {
-                 CLASS_GEM_PORT_NETWORK_CTP => {
-@@ -1704,6 +1808,21 @@ impl Mib {
+@@ -1692,6 +1762,21 @@ impl Mib {
              )
          });
          snapshot.data_paths.dedup();
@@ -330,49 +151,3 @@ index f57ef5b..cb75fbf 100644
          /*
           * A VLAN Tagging Filter gains its role from the associated MAC bridge port.
           * The resolved GEM or Class 281 reference classifies unicast and multicast VLANs.
-@@ -1860,7 +1979,9 @@ impl Mib {
-         }
-         let mut desired = BTreeMap::new();
-         for path in self.provisioning_snapshot().data_paths {
--            if path.multicast || path.pbit_mask == 0 { continue; }
-+            /* Synthesized orphan-T-CONT paths skip the queue-binding machinery:
-+             * their CTP pointers are zero and the T-CONT backs them directly. */
-+            if path.multicast || path.pbit_mask == 0 || path.tcont_owner.is_some() { continue; }
-             if let Some((&(_, id), ctp)) = self.entities.iter().find(|(&(class, _), entity)|
-                 class == CLASS_GEM_PORT_NETWORK_CTP
-                     && entity.attributes.get(&1).and_then(|a| be_u16(&a.value)) == Some(path.gem_id)) {
-@@ -2375,7 +2496,8 @@ mod tests {
-                 vlan_id: 85,
-                 pbit_mask: u8::MAX,
-                 downstream_pbits: u8::MAX,
--                multicast: true,
-+                tcont_owner: None,
-+                    multicast: true,
-                 vlan_profiles: [None; 5],
-                 vlan_exclude: 0,
-                 unmarked_mode: 0,
-@@ -2387,7 +2509,8 @@ mod tests {
-                 vlan_id: DATA_PATH_VLAN_UNTAGGED,
-                 pbit_mask: u8::MAX,
-                 downstream_pbits: u8::MAX,
--                multicast: true,
-+                tcont_owner: None,
-+                    multicast: true,
-                 vlan_profiles: [None; 5],
-                 vlan_exclude: 0,
-                 unmarked_mode: 0,
-diff --git a/omci/src/provisioning.rs b/omci/src/provisioning.rs
-index db72b5c..1a2929b 100644
---- a/omci/src/provisioning.rs
-+++ b/omci/src/provisioning.rs
-@@ -32,6 +32,10 @@ pub struct DataPathCandidate {
-     pub downstream_pbits: u8,
-     /// A Class 281 GEM carries downstream multicast traffic.
-     pub multicast: bool,
-+    /// T-CONT entity backing this path when the OLT never linked it through a
-+    /// GEM CTP (China Mobile style: downstream GEM + orphan T-CONT with a
-+    /// concrete Alloc-ID). The exporter uses it directly for upstream setup.
-+    pub tcont_owner: Option<u16>,
-     /// VEIP, UNI bridge port, ANI bridge port, mapper, and GEM IWTP, in wire order.
-     pub vlan_profiles: [Option<u16>; 5],
-     pub vlan_exclude: u8,
