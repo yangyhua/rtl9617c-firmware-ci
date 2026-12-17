@@ -12,14 +12,13 @@ index 15506ff..ccc9932 100755
  		procd_set_param file /etc/config/pon
  		procd_set_param respawn "$respawn_threshold" "$respawn_timeout" "$respawn_retry"
 diff --git a/omci/src/mib.rs b/omci/src/mib.rs
-index e39b477..56df895 100644
+index 5d289ba..c56564d 100644
 --- a/omci/src/mib.rs
 +++ b/omci/src/mib.rs
-@@ -24,6 +24,18 @@ const TCONT_FIRST_ENTITY: u16 = 0x8000;
- const ETHERNET_UNI_COUNT: u16 = 4;
- const QUEUES_PER_TCONT: u16 = 8;
- const QUEUES_PER_UNI: u16 = 8;
-+
+@@ -244,7 +244,44 @@ struct UploadRecord {
+     values: Vec<u8>,
+ }
+ 
 +/// Set PON_OMCID_DEBUG=1 to log provisioning derivation decisions and dump the MIB.
 +pub fn debug_enabled() -> bool {
 +    std::env::var("PON_OMCID_DEBUG").map(|v| v == "1").unwrap_or(false)
@@ -31,12 +30,6 @@ index e39b477..56df895 100644
 +    }
 +}
 +
- const UPSTREAM_PRIORITY_QUEUE_COUNT: u16 = TCONT_COUNT * QUEUES_PER_TCONT;
- const DOWNSTREAM_PRIORITY_QUEUE_COUNT: u16 = ETHERNET_UNI_COUNT * QUEUES_PER_UNI;
- const TOTAL_PRIORITY_QUEUE_COUNT: u16 =
-@@ -244,6 +256,32 @@ struct UploadRecord {
- }
- 
  impl Mib {
 +    /// Dump the full simulated MIB to /tmp/pon-mib-dump.txt for offline analysis.
 +    /// Only writes when PON_OMCID_DEBUG=1; never fails the caller.
@@ -67,7 +60,7 @@ index e39b477..56df895 100644
      pub fn from_identity(identity: &IdentityConfig) -> Self {
          let onu_serial: [u8; 8] = identity
              .onu_g_serial()
-@@ -475,17 +513,48 @@ impl Mib {
+@@ -490,17 +527,48 @@ impl Mib {
          }
  
          match request.action {
@@ -121,7 +114,7 @@ index e39b477..56df895 100644
              ACTION_SYNCHRONIZE_TIME => self.handle_synchronize_time(request),
              _ => Response::new(request, RESULT_COMMAND_NOT_SUPPORTED),
          }
-@@ -1639,6 +1708,7 @@ impl Mib {
+@@ -1668,6 +1736,7 @@ impl Mib {
           * Class 281 activates its downstream GEM at creation time. Existing bridge
           * paths preserve concrete VIDs; DATA_PATH_VLAN_ANY represents GEM-wide delivery.
           */
@@ -129,7 +122,7 @@ index e39b477..56df895 100644
          for path in multicast_by_iwtp.into_values() {
              if !bridged_multicast.contains(&path.gem_id) && !snapshot
                  .data_paths
-@@ -1692,6 +1762,21 @@ impl Mib {
+@@ -1721,6 +1790,21 @@ impl Mib {
              )
          });
          snapshot.data_paths.dedup();
