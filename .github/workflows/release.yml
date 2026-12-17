@@ -122,6 +122,40 @@ jobs:
           restore-keys: |
             host-rtl9617c-
 
+      # Go 构建缓存（go.mk 默认放 tmp/go-build，cache_cleanup 只改权限不删缓存）
+      - name: Cache Go build cache
+        uses: actions/cache@v5
+        with:
+          path: tmp/go-build
+          key: gobuild-rtl9617c-dev-${{ github.sha }}
+          restore-keys: |
+            gobuild-rtl9617c-dev-
+
+      # Go module 下载缓存，避免每次重新拉取全部 Go 依赖
+      - name: Cache Go modules
+        uses: actions/cache@v5
+        with:
+          path: dl/go-mod-cache
+          key: gomod-rtl9617c-dev-${{ github.sha }}
+          restore-keys: |
+            gomod-rtl9617c-dev-
+
+      # 包/内核增量编译缓存：build_dir 编译戳让未变的包直接跳过。
+      # 排除 toolchain/host 子目录（已有独立缓存）。
+      - name: Cache package & kernel build tree
+        uses: actions/cache@v5
+        with:
+          path: |
+            bin
+            build_dir
+            !build_dir/toolchain-*
+            !build_dir/host*
+            staging_dir/target-*
+            tmp/pkginfo
+          key: pkgbuild-rtl9617c-dev-${{ github.sha }}
+          restore-keys: |
+            pkgbuild-rtl9617c-dev-
+
       - name: Update and install feeds
         run: |
           ./scripts/feeds update -a
