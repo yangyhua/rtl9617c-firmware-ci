@@ -161,12 +161,8 @@ jobs:
           CONFIG_PACKAGE_luci-theme-vantage=y
           CONFIG_PACKAGE_luci-app-rtl9617c-pon=y
           CONFIG_PACKAGE_tcpdump=y
-          # dev 精简版：只保留基础界面 + PON + tcpdump，不装 DNS 三件套/PassWall/usque
+          # dev 精简版：只保留基础界面 + PON + tcpdump，不装 DNS 三件套/PassWall/usque/WireGuard
           # （Go 重编译大户已移除；main 分支保留全量包）
-          # WireGuard（内核 + base/packages 工具 + luci 协议页）
-          CONFIG_PACKAGE_kmod-wireguard=y
-          CONFIG_PACKAGE_wireguard-tools=y
-          CONFIG_PACKAGE_luci-proto-wireguard=y
           CONFIG_CCACHE=y
           EOF
           make defconfig
