@@ -66,6 +66,119 @@
 
 登录地址：`192.168.1.1` / `immortalwrt.lan`，用户 `root`，无密码。
 
+## 网络配置教程
+
+### 第一步：从原光猫确认参数
+
+更换设备前，先在**原光猫**上抄齐这几项参数——换机后 OLT 不再提供管理界面，这些值只能自查：
+
+| 参数 | 在原光猫哪里看 |
+|---|---|
+| 宽带账号 / 密码 | 「网络 → WAN 连接」路由型 PPPoE 连接的 PPP 用户名/密码（账号多为手机号） |
+| 上网 VLAN | 同一连接的 **VLAN ID** 字段（部分老小区上网不带 VLAN，见下方说明） |
+| IPTV 单播 VLAN | 「网络 → WAN 连接」中类型为 IPTV / Other 的连接 VLAN |
+| IPTV 组播 VLAN | 机顶盒所接 LAN 口的绑定/IGMP 配置；查不到可先只做单播直通 |
+
+- 普通用户账号（`useradmin`）看不到 VLAN 时，用超级管理员登录：中国移动 `CMCCAdmin`、电信 `telecomadmin`、联通 `CUAdmin`，密码按型号网上可查或问装维师傅
+- 支持备份的光猫可直接导出配置文件，xml 中的 `VLANID` 字段最全
+- 原光猫已归还/查不到时：打运营商客服或报装维上门确认
+
+### 第二步：PPPoE 拨号（上网）
+
+```bash
+WAN_VID=101    # ← 替换为原光猫查到的上网 VLAN
+
+# WAN VLAN 子接口
+uci -q delete network.pon0_$WAN_VID
+uci set network.pon0_$WAN_VID=device
+uci set network.pon0_$WAN_VID.type='8021q'
+uci set network.pon0_$WAN_VID.ifname='pon0'
+uci set network.pon0_$WAN_VID.vid=$WAN_VID
+uci set network.pon0_$WAN_VID.name=pon0.$WAN_VID
+
+# PPPoE WAN 接口
+uci -q delete network.wan
+uci set network.wan=interface
+uci set network.wan.device=pon0.$WAN_VID
+uci set network.wan.proto='pppoe'
+uci set network.wan.username='<宽带账号>'
+uci set network.wan.password='<宽带密码>'
+uci set network.wan.norelease='1'   # 断电/重启时不向运营商发送主动下线报文，重连更快
+
+uci commit network && /etc/init.d/network restart
+```
+
+> 当地上网不带 VLAN（原光猫 WAN 无 VLAN ID）时，跳过子接口这步，直接 `uci set network.wan.device='pon0'`。
+
+验证：
+
+```bash
+ubus call network.interface.wan status   # "up": true 且拿到 IPv4 地址
+logread | grep pppd                      # PPP 会话建立日志
+```
+
+> 拨不上号但 PON 已 O5：多为 OLT 侧业务未开通或 VLAN 填错，核对原光猫参数后再试。
+
+### 第三步：IPTV 直通（LAN 口自定义）
+
+方案：把一个空闲 LAN 口从 `br-lan` 拆出，与 PON 侧 IPTV VLAN 子接口桥成 `br-iptv` 二层直通——机顶盒自己完成认证与点播，路由器不参与，其余 LAN 口正常上网。开头三个变量按你的实际情况改，**IPTV 专用 LAN 口任选**：
+
+```bash
+IPTV_VID_U=102     # ← 替换为原光猫查到的 IPTV 单播 VLAN
+IPTV_VID_M=3900    # ← 替换为 IPTV 组播 VLAN（查不到见下方说明）
+IPTV_PORT=lan2     # ← IPTV 专用口，可自定义为 lan3 / lan4 等任意空闲口
+
+# 1. 从 br-lan 移除该口（br-lan 为第一个 device 段）
+uci del_list network.@device[0].ports=$IPTV_PORT
+
+# 2. IPTV VLAN 子接口
+for vid in $IPTV_VID_U $IPTV_VID_M; do
+  uci -q delete network.pon0_$vid
+  uci set network.pon0_$vid=device
+  uci set network.pon0_$vid.type='8021q'
+  uci set network.pon0_$vid.ifname='pon0'
+  uci set network.pon0_$vid.vid=$vid
+  uci set network.pon0_$vid.name=pon0.$vid
+done
+
+# 3. br-iptv 桥
+uci -q delete network.br_iptv
+uci set network.br_iptv=device
+uci set network.br_iptv.type='bridge'
+uci set network.br_iptv.name='br-iptv'
+uci add_list network.br_iptv.ports=$IPTV_PORT
+uci add_list network.br_iptv.ports=pon0.$IPTV_VID_U
+uci add_list network.br_iptv.ports=pon0.$IPTV_VID_M
+
+# 4. iptv 接口（二层桥，无需 IP）
+uci -q delete network.iptv
+uci set network.iptv=interface
+uci set network.iptv.device='br-iptv'
+uci set network.iptv.proto='none'
+
+uci commit network
+
+# 5. 防火墙 lan 区域放行 iptv，避免整桥被隔离
+uci add_list firewall.@zone[0].network='iptv'
+uci commit firewall
+
+/etc/init.d/network restart && /etc/init.d/firewall restart
+```
+
+也可在 LuCI「网络 → 接口 → 设备」页完成同样操作。验证：
+
+```bash
+ip -o link show master br-iptv    # 专用口与两个 VLAN 子接口都在桥里
+ip link show br-iptv              # 光纤在位 + 机顶盒接上后变为 state UP
+```
+
+注意事项：
+
+- **⚠️ 不要把当前 SSH/管理所在的网口划入 `br-iptv`**：该桥无 DHCP、无 IP，电脑所在口一旦划入会立即失联，只能换口恢复
+- 组播 VLAN 查不到时，先去掉 `pon0.$IPTV_VID_M` 相关两行只直通单播——直播可用，点播/回看可能受限，查到后补上即可
+- 未插光纤时 `pon0` 无载波，`br-iptv` 显示 DOWN 属正常，光路起来后自动 UP
+- 如需在路由器侧收看电视（非机顶盒直通），可另配 `omcproxy`（固件已内置）做 IGMP 代理
+
 ## CI 工作流
 
 | 工作流 | 触发 | 作用 |
