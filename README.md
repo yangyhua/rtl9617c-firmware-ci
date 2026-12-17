@@ -5,9 +5,11 @@
 本仓库 fork 自 [crysister/rtl9617c-immortalwrt](https://github.com/crysister/rtl9617c-immortalwrt)（基于 ImmortalWrt / Linux 6.18 的 RTL9617C target），在此基础上提供：
 
 - **每日自动同步上游**：每天北京时间 04:00 自动 merge 上游 crysister master，保持代码最新
+- **同步后自动构建**：Sync Upstream 合并推送后通过 workflow_dispatch API 自动触发固件构建（GITHUB_TOKEN 的 push 事件不会触发 workflow，需显式 dispatch），全链路无人值守
 - **自动构建发布**：构建成功直接发布以日期为版本号的正式 Release（YYMMDD 格式，如 `261216`）
 - **单次编译产出全部设备**：一个 `.config` 同时选中 8 个设备 profile，一次编译出全部镜像，避免重复编译
 - **集成网络增强包**：usque / PassWall / smartdns / mosdns / AdGuard Home / WireGuard 全部内置并带 LuCI 管理界面
+- **增量编译缓存**：工具链 / host 工具 / ccache / Go 构建缓存 / Go 模块缓存 / 包与内核 build_dir 六层缓存，源码没变的包直接跳过重编译（详见 CI 工作流一节）
 
 ## 支持设备
 
@@ -49,10 +51,11 @@
 
 前往 [Releases](https://github.com/yangyhua/rtl9617c-immortalwrt-ci/releases) 页面：
 
-- **`Release <日期>`（正式版本）**：构建成功即发布，版本号为构建日期（YYMMDD 格式），同一天内多次构建覆盖更新同一 Release
+- **`Release <日期>`（正式版本，main 分支产出）**：构建成功即发布，版本号为构建日期（YYMMDD 格式），同一天内多次构建覆盖更新同一 Release
+- **`Dev <日期>`（dev 分支测试版）**：PT1500-H10 专用精简固件，prerelease 标记，资产带 `-dev` 后缀，与正式 Release 完全隔离
 - **`v*` tag Release**：手动打 `v` 开头的 tag 可发布固定版本号，便于锁版回退
 
-固件文件名带日期编号：`immortalwrt-<YYMMDD>-rtl9617c-generic-<设备>-squashfs-sysupgrade.itb`。
+固件文件名带日期编号：`immortalwrt-<YYMMDD>-rtl9617c-generic-<设备>-squashfs-sysupgrade.itb`（dev 版为 `...-sysupgrade-dev.itb`）。
 
 每个 Release 包含：
 
@@ -68,7 +71,8 @@
 | 工作流 | 触发 | 作用 |
 |---|---|---|
 | `Build Firmware Release` | main 推送 / `v*` tag / 手动 | 单 job 一次编译全部 8 个设备并发布 Release |
-| `Sync Upstream` | 每天北京时间 04:00 / 手动 | merge 上游 crysister master 到 main；工作流与自定义 feed 冲突自动按本仓库版本保留，其余冲突中止并报错 |
+| `Sync Upstream` | 每天北京时间 04:00 / 手动 | merge 上游 crysister master 到 main；工作流与自定义 feed 冲突自动按本仓库版本保留，其余冲突中止并报错；**合并推送成功后自动 dispatch Build Firmware Release** |
+| `Build Dev Firmware`（dev 分支） | 仅手动触发 | PT1500-H10 单设备精简固件，发布 `Dev <日期>` prerelease |
 
 构建环境要点（`.github/workflows/release.yml`）：
 
@@ -76,8 +80,26 @@
   （wfo / pe-offload 固件的 Makefile 优先选用带版本号工具，避免新版 lld 布局差异导致链接失败）
 - rustup + `aarch64-unknown-linux-musl` target（pon-omcid、openwrt-fttr、usque）；
   rust host 编译将 `llvm.download-ci-llvm` 关闭为源码编译（rust-lang ci-artifacts 对锁定版本 404）
-- 三层缓存加速：**ccache**（软件包编译）、**toolchain**（GCC/binutils 工具链）、缓存全热时构建约 1~1.5 小时
+- **六层增量缓存**，全部命中时只重编上游实际改动的包，冷启动约 3 小时、缓存全热约 1 小时：
+  | 缓存 | 内容 | 加速点 |
+  |---|---|---|
+  | `toolchain` | GCC/binutils 交叉工具链 | 最耗时环节免重编 |
+  | `host` | 宿主工具链 | 免重编 |
+  | `ccache` | C/C++ 编译中间产物 | 源码微改时近乎全命中 |
+  | `pkgbuild` | 包/内核 build_dir + 编译戳 + `bin` + `staging_dir/target-*`（排除 toolchain/host 子目录） | **源码没变的包整个编译过程直接跳过** |
+  | `gobuild` | Go 构建缓存（`tmp/go-build`，go.mk 默认位置；上游 `cache_cleanup` 只改权限不删缓存） | xray/sing-box/mosdns/usque 等编译大户增量编译，跨版本有效 |
+  | `gomod` | Go 模块下载缓存（`dl/go-mod-cache`） | 免去每次重新拉取全部 Go 依赖 |
+- dev 分支的缓存键带 `-dev` 后缀，与 main 完全隔离（两分支包配置不同，共用 build_dir 会互相污染导致全量重编）
 - 编译失败自动上传 `buildlogs` artifact 供排查
+
+## dev 分支（测试固件）
+
+`dev` 分支用于 PT1500-H10 的快速测试迭代，与 main 的差异：
+
+- **仅出 PT1500-H10 单设备**，包集精简（luci + 中文 + Vantage 主题 + PON 界面 + tcpdump；不含 PassWall/mosDNS/AdGuardHome/usque/WireGuard）
+- **pon-control 打 MIB 调试导出补丁**（`.github/patches/pon-control-data-plane.patch`，基线跟随上游 feed pin）：设 `uci set pon.pon.debug='1'` 并重启 PON 服务后，`pon-omcid` 会把完整 MIB 快照导出到 `/tmp/pon-mib-dump.txt` 供离线分析（默认关闭，零开销）。该功能已作为 [PR #2](https://github.com/crysister/rtl9617c-pon-control/pull/2) 提交上游，合并后 dev 将移除补丁
+- 源码树与 main 保持同步；feed `;main` 实时跟踪上游，构建时自动吃到上游最新修复
+- 仅手动触发（push 只同步代码不编译），Actions 页 Run workflow 时可传 `commit_note` 标注任务名
 
 ## 本地构建
 
