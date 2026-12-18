@@ -139,6 +139,17 @@ jobs:
           make defconfig
           grep -E "CONFIG_TARGET_|CONFIG_PACKAGE_(luci|pon|tcpdump)" .config | head -30
 
+      # ccache 验证：rules.mk 强制 export CCACHE_DIR=$(TOPDIR)/.ccache，
+      # 会覆盖 workflow env。因此缓存路径必须是 .ccache（相对 GITHUB_WORKSPACE=TOPDIR），
+      # 与 make 实际写入目录一致；dev 用独立 key 前缀，避免与 main 争抢配额。
+      - name: Cache ccache
+        uses: actions/cache@v5
+        with:
+          path: .ccache
+          key: ccache-dev-rtl9617c-${{ github.sha }}
+          restore-keys: |
+            ccache-dev-rtl9617c-
+
       - name: Download sources
         run: |
           make download -j$(nproc) || make download -j1 V=s
@@ -146,14 +157,19 @@ jobs:
       - name: Compile firmware
         id: compile
         env:
-          CCACHE_DIR: ~/.ccache
+          # 与 rules.mk 的 export CCACHE_DIR=$(TOPDIR)/.ccache 指向同一目录，
+          # shell 探针与 make 编译共用；保留 compilercheck 避免工具链重建导致全 miss。
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
           CCACHE_COMPILERCHECK: '%compiler%'
-          CCACHE_COMPRESSION: zstd
           CCACHE_MAXSIZE: 2G
         run: |
+          echo "=== ccache BEFORE ==="
+          ccache -s || true
           set -o pipefail
           make -j$(nproc) 2>&1 | tee build.log || \
           make -j1 V=s 2>&1 | tee build.log
+          echo "=== ccache AFTER ==="
+          ccache -s || true
 
       - name: Upload build logs on failure
         if: failure()
