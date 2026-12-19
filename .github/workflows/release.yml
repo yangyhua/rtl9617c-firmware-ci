@@ -162,7 +162,9 @@ jobs:
           # 与 rules.mk 的 export CCACHE_DIR=$(TOPDIR)/.ccache 指向同一目录，
           # shell 探针与 make 编译共用；保留 compilercheck 避免工具链重建导致全 miss。
           CCACHE_DIR: ${{ github.workspace }}/.ccache
-          CCACHE_COMPILERCHECK: '%compiler%'
+          # 注意：不能只写 '%compiler%'——ccache 会把它当命令执行且无参数，gcc 退出非 0 → 每次调用都报 Compiler check failed（0 缓存）；
+          # 必须带参数（-v 输出稳定版本串，跨重建 toolchain 可复用）
+          CCACHE_COMPILERCHECK: '%compiler% -v'
           CCACHE_MAXSIZE: 2G
         run: |
           echo "=== ccache BEFORE ==="

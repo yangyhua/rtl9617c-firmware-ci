@@ -80,29 +80,19 @@ jobs:
           echo "$OUT" | grep -q '^CCACHE_DIR=.*/\.ccache$'
           echo "✓ TARGET_CC / HOSTCC 已由 rules.mk 包上 ccache，CCACHE_DIR=$(pwd)/.ccache"
 
-      - name: ccache self-test (stats semantics)
+      - name: ccache functional self-test (warm hit)
         run: |
-          sudo apt-get install -y -qq cmake libzstd-dev 2>/dev/null || true
           export CCACHE_DIR="$PWD/.ccache-selftest"
-          export CCACHE_COMPILERCHECK='%compiler%'
+          export CCACHE_COMPILERCHECK='%compiler% -v'
           export CCACHE_MAXSIZE=2G
           export CCACHE_LOGFILE="$PWD/ccache-selftest.log"
           echo 'int main(void){return 0;}' > /tmp/hello.c
-          echo 'int main(void){return x;}' > /tmp/bad.c
-          echo "== system ccache =="
           ccache --version | head -1
           ccache gcc -c /tmp/hello.c -o /tmp/hello.o
-          ccache gcc -c /tmp/hello.c -o /tmp/hello.o
-          ccache gcc -c /tmp/bad.c -o /tmp/bad.o || true
-          ccache -s -v | head -60
-          echo "== build OpenWrt tools/ccache =="
-          make tools/ccache/compile -j4 V=s 2>&1 | tail -15
-          ls -la staging_dir/host/bin/ccache || true
-          export CCACHE_DIR="$PWD/.ccache-owrt"
-          echo "== OpenWrt ccache on hello =="
-          staging_dir/host/bin/ccache --version | head -1
-          staging_dir/host/bin/ccache gcc -c /tmp/hello.c -o /tmp/hello2.o
-          staging_dir/host/bin/ccache gcc -c /tmp/hello.c -o /tmp/hello2.o
-          staging_dir/host/bin/ccache -s -v | head -80
-          echo "== log tail =="
-          tail -40 ccache-selftest.log || true
+          ccache gcc -c /tmp/hello.c -o /tmp/hello2.o
+          OUT=$(ccache -s -v)
+          echo "$OUT"
+          echo "$OUT" | grep -qE '^ +Hits: +1$'
+          echo "$OUT" | grep -qE '^ +Misses: +1$'
+          echo "$OUT" | grep -qE '^ +Errors: +0$'
+          echo "✓ ccache 功能正常：1 miss + 1 hit，0 errors"
