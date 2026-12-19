@@ -112,6 +112,10 @@ jobs:
           # pon-control 数据面补丁：PLOAM 分配 Alloc-ID 兼容 + 孤儿 T-CONT 上行路径合成 + MIB 调试导出
           ( cd feeds/rtl9617c/rtl9617c-pon-control && git apply "$GITHUB_WORKSPACE/.github/patches/pon-control-data-plane.patch" )
           ./scripts/feeds install -a
+          # 默认主题：首次刷机或由 vantage 升级时切到猫点饭；用户已主动选 Argon/其它主题时保留其选择
+          mkdir -p package/base-files/files/etc/uci-defaults
+          printf '%s\n' '#!/bin/sh' '[ -f /etc/config/.maofan-default-applied ] && exit 0' 'uci -q set luci.main.mediaurlbase=/luci-static/maofan' 'uci -q commit luci' 'touch /etc/config/.maofan-default-applied' 'exit 0' > package/base-files/files/etc/uci-defaults/99_luci-theme-maofan-default
+          chmod +x package/base-files/files/etc/uci-defaults/99_luci-theme-maofan-default
 
       - name: Generate per-device config
         run: |
@@ -125,11 +129,18 @@ jobs:
           CONFIG_TARGET_DEVICE_${BOARD}_${SUBTARGET}_DEVICE_youhua_pt1500_h10_2p5g=y
           CONFIG_TARGET_ROOTFS_INITRAMFS=y
           CONFIG_PACKAGE_luci=y
-          # 简体中文翻译包：开启后所有 LuCI 组件（base+应用+主题，含 vantage）
+          # 简体中文翻译包：开启后所有 LuCI 组件（base+应用+主题，含 maofan/argon）
           # 的 luci-i18n-*-zh-hans 自动默认选中（luci.mk DEFAULT:=LUCI_LANG_*)
           CONFIG_LUCI_LANG_zh_Hans=y
-          # Vantage 主题（anothaDev 官方源）+ RTL9617C PON 管理界面 + tcpdump
-          CONFIG_PACKAGE_luci-theme-vantage=y
+          # 猫点饭 MaoFan 主题 + 家庭网络仪表盘（主题/仪表盘/后端采集/NAT 探测/流量统计）
+          CONFIG_PACKAGE_luci-theme-maofan=y
+          CONFIG_PACKAGE_luci-app-maofan=y
+          CONFIG_PACKAGE_maofan-data=y
+          CONFIG_PACKAGE_maofan-stun=y
+          CONFIG_PACKAGE_nlbwmon=y
+          # 保留 Argon，可在 LuCI「系统 → 语言与风格」里随时切换
+          CONFIG_PACKAGE_luci-theme-argon=y
+          # RTL9617C PON 管理界面 + tcpdump
           CONFIG_PACKAGE_luci-app-rtl9617c-pon=y
           CONFIG_PACKAGE_tcpdump=y
           # dev 精简版：只保留基础界面 + PON + tcpdump，不装 DNS 三件套/PassWall/usque/WireGuard

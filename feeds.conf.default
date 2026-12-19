@@ -9,7 +9,7 @@ src-git rtl9617c_toys https://github.com/crysister/rtl9617c-toys.git;main
 #src-git targets https://github.com/openwrt/targets.git
 #src-git oldpackages http://git.openwrt.org/packages.git
 #src-link custom /usr/src/openwrt/custom-feed
-# Vantage 主题官方源（上游 feeds 无主题包；仓库为 monorepo，含 luci-theme-vantage 子包）
-src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;main
+# 猫点饭 MaoFan 主题 + 家庭网络仪表盘（monorepo，packages/ 下含主题/仪表盘/后端采集/STUN 四包）
+src-git maofan https://github.com/huladabang/luci-theme-maofan.git^fbabd51c0ca6ea7e7c735fe9aee7444c1ab93b11
 # usque: usque 客户端 + LuCI 界面
 src-git usque https://github.com/kenzok8/openwrt-usque.git^d73b9717552a8d7d83286557c667fd6e77145d64
