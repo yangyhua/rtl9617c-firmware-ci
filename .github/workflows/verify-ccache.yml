@@ -92,8 +92,8 @@ jobs:
           ccache gcc -c /tmp/hello.c -o /tmp/hello2.o
           OUT=$(ccache -s -v)
           echo "$OUT"
-          echo "$OUT" | grep -qE '^ +Hits: +1$'
-          echo "$OUT" | grep -qE '^ +Misses: +1$'
+          echo "$OUT" | grep -qE '^ +Hits: +1 / +2 '
+          echo "$OUT" | grep -qE '^ +Misses: +1 / +2 '
           echo "$OUT" | grep -qE '^Cacheable calls: +2 / +2 '
           ! echo "$OUT" | grep -qE '^ +Errors:'
           echo "✓ ccache 功能正常：1 miss + 1 hit，0 errors"
