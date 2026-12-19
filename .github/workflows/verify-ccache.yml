@@ -94,5 +94,6 @@ jobs:
           echo "$OUT"
           echo "$OUT" | grep -qE '^ +Hits: +1$'
           echo "$OUT" | grep -qE '^ +Misses: +1$'
-          echo "$OUT" | grep -qE '^ +Errors: +0$'
+          echo "$OUT" | grep -qE '^Cacheable calls: +2 / +2 '
+          ! echo "$OUT" | grep -qE '^ +Errors:'
           echo "✓ ccache 功能正常：1 miss + 1 hit，0 errors"
