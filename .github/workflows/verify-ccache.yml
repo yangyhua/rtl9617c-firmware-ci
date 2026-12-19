@@ -75,7 +75,7 @@ jobs:
           } > /tmp/probe.mk
           OUT=$(make -s --no-print-directory -f /tmp/probe.mk probe)
           echo "$OUT"
-          echo "$OUT" | grep -q '^TARGET_CC= ccache '
-          echo "$OUT" | grep -q '^HOSTCC= ccache '
+          echo "$OUT" | grep -q '^TARGET_CC=ccache '
+          echo "$OUT" | grep -q '^HOSTCC=ccache '
           echo "$OUT" | grep -q '^CCACHE_DIR=.*/\.ccache$'
           echo "✓ TARGET_CC / HOSTCC 已由 rules.mk 包上 ccache，CCACHE_DIR=$(pwd)/.ccache"
