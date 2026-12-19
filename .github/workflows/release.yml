@@ -134,6 +134,8 @@ jobs:
           CONFIG_PACKAGE_tcpdump=y
           # dev 精简版：只保留基础界面 + PON + tcpdump，不装 DNS 三件套/PassWall/usque/WireGuard
           # （Go 重编译大户已移除；main 分支保留全量包）
+          # ccache 的 Kconfig 入口是 `config CCACHE ... if DEVEL`，不先开 DEVEL 会被 defconfig 静默丢弃
+          CONFIG_DEVEL=y
           CONFIG_CCACHE=y
           EOF
           make defconfig
