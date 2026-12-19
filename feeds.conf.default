@@ -9,5 +9,3 @@ src-git rtl9617c_toys https://github.com/crysister/rtl9617c-toys.git;main
 #src-git targets https://github.com/openwrt/targets.git
 #src-git oldpackages http://git.openwrt.org/packages.git
 #src-link custom /usr/src/openwrt/custom-feed
-# usque: usque 客户端 + LuCI 界面
-src-git usque https://github.com/kenzok8/openwrt-usque.git^d73b9717552a8d7d83286557c667fd6e77145d64
